@@ -1,0 +1,5 @@
+spring:
+  datasource:
+    url: ${GRAPPLE_ESL_DB_URL}
+    username: ${GRAPPLE_ESL_DB_USER}
+    password: ${GRAPPLE_ESL_DB_PASSWORD}
