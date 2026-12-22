@@ -46,7 +46,8 @@ public class LocalBootstrap implements ApplicationRunner {
         if(count!=null&&count>0) return;
         Path local=Path.of(".local");
         Files.createDirectories(local);
-        Path legacy=local.resolve("legacy-import.json");
+        Path migrated=local.resolve("postgres-import.json");
+        Path legacy=Files.exists(migrated)?migrated:local.resolve("legacy-import.json");
         LegacyData imported=Files.exists(legacy)?json.readValue(legacy.toFile(),LegacyData.class):null;
         byte[] sample;
         try(var stream=new ClassPathResource("sample-menu.csv").getInputStream()){sample=stream.readAllBytes();}

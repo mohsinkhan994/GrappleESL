@@ -18,8 +18,9 @@ public class UserRepository {
     public Optional<UserAccount> find(String id) { return jdbc.query("SELECT * FROM users WHERE id=?", this::map, id).stream().findFirst(); }
     public Optional<UserAccount> findByEmail(String email) { return jdbc.query("SELECT * FROM users WHERE email=?", this::map, email).stream().findFirst(); }
     public void insert(UserAccount user) {
-        jdbc.update("INSERT INTO users(id,email,name,initials,role,company_id,store_id,password_hash) VALUES(?,?,?,?,?,?,?,?)",
-            user.id(), user.email(), user.name(), user.initials(), user.role(), user.companyId(), user.storeId(), user.passwordHash());
+        jdbc.update("INSERT INTO users(id,email,name,initials,role,company_id,store_id,password_hash,disabled,failed_attempts,locked_until) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+            user.id(), user.email(), user.name(), user.initials(), user.role(), user.companyId(), user.storeId(), user.passwordHash(),
+            user.disabled(),user.failedAttempts(),user.lockedUntil());
     }
     public void failed(String id, long now) {
         jdbc.update("UPDATE users SET failed_attempts=CASE WHEN locked_until>0 THEN 1 ELSE failed_attempts+1 END, locked_until=CASE WHEN locked_until>0 THEN 0 WHEN failed_attempts+1>=5 THEN ? ELSE 0 END WHERE id=? AND locked_until<=?", now+300000, id, now);
@@ -32,6 +33,9 @@ public class UserRepository {
     public boolean sessionActive(String id, String user, long now) {
         Integer count=jdbc.queryForObject("SELECT count(*) FROM auth_sessions WHERE id=? AND user_id=? AND expires_at>?", Integer.class, id, user, now);
         return count != null && count > 0;
+    }
+    public void revokeCompanySessions(String companyId) {
+        jdbc.update("DELETE FROM auth_sessions WHERE user_id IN (SELECT id FROM users WHERE company_id=? AND role <> 'admin')", companyId);
     }
     public void revoke(String id, String user) { jdbc.update("DELETE FROM auth_sessions WHERE id=? AND user_id=?", id, user); }
 }

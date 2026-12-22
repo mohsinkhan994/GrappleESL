@@ -1,7 +1,14 @@
 import type { ProductFields } from "./csv";
 
 export type Persona = { id: string; name: string; email: string; customer: string; store: string; role: "admin" | "customer"; initials: string };
-export type Company = { id: string; name: string; created: string };
+export type Company = {
+  id: string; name: string; created: string; updated: string; active: boolean;
+  tradeNameArabic: string | null; commercialRegistrationNumber: string | null;
+  commercialPermitNumber: string | null; establishmentId: string | null;
+  legalForm: string | null; businessActivity: string | null;
+  registrationDate: string | null; registrationExpiryDate: string | null; capitalQar: number | null;
+  registeredAddress: string | null; contactEmail: string | null; contactPhone: string | null;
+};
 export type Store = { id: string; companyId: string; company: string; name: string; apiUrl: string | null; created: string };
 export type Audit = {
   id: string; store: string | null; companyId: string | null; customer: string; actor: string;

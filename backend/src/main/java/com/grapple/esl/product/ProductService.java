@@ -19,18 +19,17 @@ public class ProductService {
     private final ProductRepository products;
     private final CsvParser parser;
     private final CsvGateway gateway;
-    private final VusionProperties properties;
     private final AuditService audit;
     private final AuditRepository audits;
     private final TransactionTemplate transactions;
 
     public ProductService(AccessService access, ProductRepository products, CsvParser parser, CsvGateway gateway,
-                          VusionProperties properties, AuditService audit, AuditRepository audits, TransactionTemplate transactions) {
-        this.access=access;this.products=products;this.parser=parser;this.gateway=gateway;this.properties=properties;
+                          AuditService audit, AuditRepository audits, TransactionTemplate transactions) {
+        this.access=access;this.products=products;this.parser=parser;this.gateway=gateway;
         this.audit=audit;this.audits=audits;this.transactions=transactions;
     }
 
-    public Submission publishProduct(UserAccount user,String storeId,String existingCode,Map<String,String> fields,String mockOutcome) {
+    public Submission publishProduct(UserAccount user,String storeId,String existingCode,Map<String,String> fields) {
         access.requireStore(user,storeId);
         if(fields==null||fields.isEmpty()) throw ApiException.badRequest("Provide product fields.");
         Map<String,String> submitted=new LinkedHashMap<>();
@@ -42,16 +41,17 @@ public class ProductService {
             if(code.isEmpty()) submitted.put(CsvParser.CODE,existingCode);
             code=existingCode;
         }
-        return importFile(user,storeId,"product-"+code+".csv",parser.encodeProduct(submitted),existingCode==null?"create":"edit",mockOutcome);
+        return importFile(user,storeId,"product-"+code+".csv",parser.encodeProduct(submitted),existingCode==null?"create":"edit");
     }
 
-    public Submission importFile(UserAccount user,String storeId,String filename,byte[] content,String source,String mockOutcome) {
+    public Submission importFile(UserAccount user,String storeId,String filename,byte[] content,String source) {
         Store store=access.requireStore(user,storeId);
         String action="edit".equals(source)?"Product edit":"create".equals(source)?"Product create":"CSV upload";
         String safeName=filename==null?"products.csv":filename.substring(0,Math.min(255,filename.length()));
-        String id=audit.startImport(user,store,safeName,action,properties.mode());
+        String id=audit.startImport(user,store,safeName,action,"live");
         List<CsvParser.Row> rows;
         try {
+            access.requireActiveCompany(store);
             rows=parser.parse(content);
             if("create".equals(source)||"edit".equals(source)) {
                 if(rows.size()!=1) throw ApiException.badRequest("A product form must submit exactly one item.");
@@ -61,14 +61,14 @@ public class ProductService {
             }
         }
         catch (ApiException ex) {
-            IntegrationResult result=new IntegrationResult("Validation failed",null,"",ex.getMessage(),properties.mode());
+            IntegrationResult result=new IntegrationResult("Validation failed",null,"",ex.getMessage(),"live");
             audits.finish(id,0,result);
             return result(id,result);
         }
         IntegrationResult remote;
-        try { remote=gateway.submit(store,content,mockOutcome); }
+        try { remote=gateway.submit(store,content); }
         catch (RuntimeException ex) {
-            remote=new IntegrationResult("Unknown",null,"","Submission could not be completed; check the audit record before retrying.",properties.mode());
+            remote=new IntegrationResult("Unknown",null,"","Submission could not be completed; check the audit record before retrying.","live");
         }
         final IntegrationResult outcome=remote;
         try {
@@ -81,7 +81,7 @@ public class ProductService {
             });
         } catch (RuntimeException ex) {
             IntegrationResult failed=new IntegrationResult("Unknown",outcome.httpStatus(),outcome.responseBody(),
-                "The vendor response was received, but local persistence failed. Reconcile before retrying.",properties.mode());
+                "The vendor response was received, but local persistence failed. Reconcile before retrying.","live");
             audits.finish(id,rows.size(),failed);
             return result(id,failed);
         }

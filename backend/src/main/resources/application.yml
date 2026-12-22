@@ -16,7 +16,6 @@ server:
 grapple:
   jwt-secret: ${GRAPPLE_ESL_JWT_SECRET:}
   integration:
-    mode: ${GRAPPLE_ESL_VUSION_MODE:mock}
     api-key: ${GRAPPLE_ESL_VUSION_API_KEY:}
     content-type: ${GRAPPLE_ESL_VUSION_CONTENT_TYPE:application/octet-stream}
     allowed-host: ${GRAPPLE_ESL_VUSION_HOST:api-eu.vusion.io}

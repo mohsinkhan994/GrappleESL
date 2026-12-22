@@ -3,7 +3,6 @@ package com.grapple.esl.common;
 import com.grapple.esl.audit.*;
 import com.grapple.esl.auth.*;
 import com.grapple.esl.company.*;
-import com.grapple.esl.integration.VusionProperties;
 import com.grapple.esl.product.*;
 import com.grapple.esl.store.Store;
 import java.util.List;
@@ -20,9 +19,8 @@ public class WorkspaceController {
     private final CompanyRepository companies;
     private final ProductRepository products;
     private final AuditRepository audits;
-    private final VusionProperties integration;
-    public WorkspaceController(AccessService access,CompanyRepository companies,ProductRepository products,AuditRepository audits,VusionProperties integration) {
-        this.access=access;this.companies=companies;this.products=products;this.audits=audits;this.integration=integration;
+    public WorkspaceController(AccessService access,CompanyRepository companies,ProductRepository products,AuditRepository audits) {
+        this.access=access;this.companies=companies;this.products=products;this.audits=audits;
     }
     @GetMapping public Workspace get(@AuthenticationPrincipal Jwt jwt) {
         UserAccount user=access.user(jwt);
@@ -30,6 +28,6 @@ public class WorkspaceController {
         List<Company> visible=user.admin()?companies.findAll():companies.find(user.companyId()).stream().toList();
         Persona persona=new Persona(user.id(),user.name(),user.email(),user.admin()?"GrappleESL":visible.getFirst().name(),
             user.storeId()==null?(stores.isEmpty()?"":stores.getFirst().id()):user.storeId(),user.role(),user.initials());
-        return new Workspace(persona,visible,stores,products.findForStores(stores.stream().map(Store::id).toList()),audits.findFor(user),integration.mode());
+        return new Workspace(persona,visible,stores,products.findForStores(stores.stream().map(Store::id).toList()),audits.findFor(user),"live");
     }
 }

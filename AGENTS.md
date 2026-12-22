@@ -9,19 +9,29 @@
 - Product management includes CSV integration with the third-party VusionCloud API.
 - Each store has its own unique API URL; all stores use the same API subscription key.
 - The client's current Postman workflow uses API Key authentication and POSTs a CSV to the store-specific API URL. Capture the HTTP status and response to distinguish accepted, rejected and uncertain submissions.
-- Keep an audit trail of state-changing actions, including actor, company, store, action, time and result. Record failed imports and preserve existing audit history.
-- Backend is Java Spring Boot. Frontend is React and TypeScript. Use a modular monolith with clear feature packages, service and repository layers, dependency injection, typed DTOs, database migrations, validation and tests for integration behavior.
+- Keep an audit trail of CSV uploads and individual product creation/updates, including actor, company, store, action, time and result. Record failed imports and preserve existing audit history. Authentication and company/store management actions are excluded from product activity.
+- Backend is Java Spring Boot. Frontend is React and TypeScript. PostgreSQL is the only active application database; use the Compose PostgreSQL service for local development. Use a modular monolith with clear feature packages, service and repository layers, dependency injection, typed DTOs, database migrations, validation and tests for integration behavior.
+
+## Frontend design
+
+- Use React/TypeScript with Tailwind CSS and shadcn/ui components, Geist typography, and the GrappleESL logo. The default Space Black graphite theme has muted teal accents, with a warm silver light option and a collapsible navigation sidebar. Preserve all existing product publishing and management flows.
 
 ## Current priority
 
-Implement CSV upload and third-party integration first. Company/store management is the prerequisite for resolving the correct store endpoint. Preserve the existing dynamic product management and JWT access controls.
+CSV upload and third-party integration are working. Current priority is company management, followed by store and user management. Preserve the existing dynamic product management and JWT access controls.
+
+## Company registration
+
+- Capture Qatar trade name (English and Arabic), commercial registration number, commercial permit number, establishment registration number, legal form, business activities, registration/expiry dates, capital in QAR, registered address and business contact details. Registration fields are optional while onboarding existing companies; trade name is required and a supplied CR number is unique.
+- Company status is an application access control. Deactivation revokes customer sessions and blocks sign-in and new product submission; administrators may inspect company history and reactivate it. Company administration continues to enforce permissions and validation.
 
 ## Integration contract
 
 - Store endpoint pattern: https://api-eu.vusion.io/vcloud/v1/stores/<store-id>/items/files/<filename>.csv. Actual customer URLs and CSV data belong in private local configuration.
 - Header: Ocp-Apim-Subscription-Key. The shared key belongs in server-side configuration, never frontend code, source, logs or this file.
-- Method: POST. The demo assumes a raw binary CSV body with Content-Type application/octet-stream, configurable if the client's Postman request confirms another format.
-- Default local mode is mock. Live mode must be explicitly configured; automated tests use a local stub, not the vendor.
+- Method: POST. Postman uses a raw binary CSV body. The backend sends the exact uploaded bytes with configurable Content-Type application/octet-stream.
+- HTTP 200 returns a correlationId. Verify asynchronous processing with GET /vcloud/v1/stores/<store-id>/events/<correlationId>, including record counts and item modifications.
+- Runtime sends actual POST requests to store-specific Vusion URLs. Automated gateway tests use a local HTTP stub without contacting the vendor.
 - Persist an audit attempt before contacting the vendor. Only merge product data on an accepted response. Record HTTP status and response body. Transport timeouts/ambiguous results are unknown and must not be automatically retried.
 - The vendor's partial-update/full-replacement behavior and device-level confirmation are still unverified. Local catalogue merges supplied fields by item code and preserves absent fields.
 

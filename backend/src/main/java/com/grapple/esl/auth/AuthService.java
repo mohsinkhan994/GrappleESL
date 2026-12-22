@@ -1,7 +1,7 @@
 package com.grapple.esl.auth;
 
-import com.grapple.esl.audit.AuditService;
 import com.grapple.esl.common.ApiException;
+import com.grapple.esl.company.CompanyRepository;
 import java.time.Instant;
 import java.util.Locale;
 import java.util.UUID;
@@ -17,20 +17,20 @@ public class AuthService {
     private final UserRepository users;
     private final JwtEncoder encoder;
     private final PasswordEncoder passwords;
-    private final AuditService audit;
+    private final CompanyRepository companies;
     private final String dummy;
 
-    public AuthService(UserRepository users,JwtEncoder encoder,PasswordEncoder passwords,AuditService audit) {
-        this.users=users;this.encoder=encoder;this.passwords=passwords;this.audit=audit;
+    public AuthService(UserRepository users,JwtEncoder encoder,PasswordEncoder passwords,CompanyRepository companies) {
+        this.users=users;this.encoder=encoder;this.passwords=passwords;this.companies=companies;
         this.dummy=passwords.encode(UUID.randomUUID().toString());
     }
     public Login login(String email,String password) {
         UserAccount user=users.findByEmail(email.trim().toLowerCase(Locale.ROOT)).orElse(null);
         long now=System.currentTimeMillis();
         if(user==null) { passwords.matches(password,dummy);throw unauthorized(); }
-        if(user.disabled()||user.lockedUntil()>now||!passwords.matches(password,user.passwordHash())) {
-            if(!user.disabled()&&user.lockedUntil()<=now) users.failed(user.id(),now);
-            audit.record(user,user.companyId(),user.storeId(),"Sign in",0,"Sign in","Rejected","Sign-in attempt rejected.",null);
+        boolean inactiveCompany = !user.admin() && !companies.isActive(user.companyId());
+        if(user.disabled()||inactiveCompany||user.lockedUntil()>now||!passwords.matches(password,user.passwordHash())) {
+            if(!inactiveCompany&&!user.disabled()&&user.lockedUntil()<=now) users.failed(user.id(),now);
             throw unauthorized();
         }
         users.resetFailures(user.id());
@@ -40,12 +40,10 @@ public class AuthService {
             .subject(user.id()).id(id).issuedAt(issued).expiresAt(expires).claim("role",user.role()).build();
         String token=encoder.encode(JwtEncoderParameters.from(JwsHeader.with(MacAlgorithm.HS256).build(),claims)).getTokenValue();
         users.createSession(id,user.id(),expires.getEpochSecond());
-        audit.record(user,user.companyId(),user.storeId(),"Sign in",0,"Sign in","Completed","User signed in.",null);
         return new Login(user,token);
     }
     public void logout(UserAccount user,Jwt jwt) {
         users.revoke(jwt.getId(),user.id());
-        audit.record(user,user.companyId(),user.storeId(),"Sign out",0,"Sign out","Completed","User signed out.",null);
     }
     private ApiException unauthorized() { return new ApiException(HttpStatus.UNAUTHORIZED,"Invalid email or password. Try again later after repeated failed attempts."); }
 }

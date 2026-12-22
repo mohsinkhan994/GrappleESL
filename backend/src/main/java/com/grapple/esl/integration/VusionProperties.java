@@ -5,9 +5,8 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import com.grapple.esl.common.ApiException;
 
 @ConfigurationProperties("grapple.integration")
-public record VusionProperties(String mode, String apiKey, String contentType, String allowedHost,
+public record VusionProperties(String apiKey, String contentType, String allowedHost,
                                int timeoutSeconds, boolean allowHttp) {
-    public boolean live() { return "live".equalsIgnoreCase(mode); }
     public URI validateEndpoint(String value) {
         try {
             URI uri=URI.create(value);

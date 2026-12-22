@@ -16,14 +16,14 @@ public class ProductController {
     public ProductController(ProductService products,AccessService access) { this.products=products;this.access=access; }
     @PostMapping(value="/import",consumes="multipart/form-data")
     public ProductService.Submission upload(@AuthenticationPrincipal Jwt jwt,@PathVariable String storeId,
-        @RequestParam("file") MultipartFile file,@RequestParam(defaultValue="accepted") String outcome) throws IOException {
-        return products.importFile(access.user(jwt),storeId,file.getOriginalFilename(),file.getBytes(),"csv",outcome);
+        @RequestParam("file") MultipartFile file) throws IOException {
+        return products.importFile(access.user(jwt),storeId,file.getOriginalFilename(),file.getBytes(),"csv");
     }
-    public record ProductRequest(Map<String,String> fields,String outcome) {}
+    public record ProductRequest(Map<String,String> fields) {}
     @PostMapping public ProductService.Submission create(@AuthenticationPrincipal Jwt jwt,@PathVariable String storeId,@RequestBody ProductRequest request) {
-        return products.publishProduct(access.user(jwt),storeId,null,request.fields(),request.outcome());
+        return products.publishProduct(access.user(jwt),storeId,null,request.fields());
     }
     @PutMapping("/{itemCode}") public ProductService.Submission update(@AuthenticationPrincipal Jwt jwt,@PathVariable String storeId,@PathVariable String itemCode,@RequestBody ProductRequest request) {
-        return products.publishProduct(access.user(jwt),storeId,itemCode,request.fields(),request.outcome());
+        return products.publishProduct(access.user(jwt),storeId,itemCode,request.fields());
     }
 }

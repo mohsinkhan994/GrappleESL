@@ -29,19 +29,19 @@ class HttpVusionGatewayTest {
         stub.start();
         try {
             String base="http://127.0.0.1:"+stub.getAddress().getPort();
-            HttpVusionGateway gateway=new HttpVusionGateway(new VusionProperties("live","test-only-key","application/octet-stream","127.0.0.1",3,true));
-            var accepted=gateway.submit(new Store("a","c","Company","A",base+"/store-a/items/files/menu.csv","now"),csv,"accepted");
+            HttpVusionGateway gateway=new HttpVusionGateway(new VusionProperties("test-only-key","application/octet-stream","127.0.0.1",3,true));
+            var accepted=gateway.submit(new Store("a","c","Company","A",base+"/store-a/items/files/menu.csv","now"),csv);
             assertEquals("Accepted",accepted.status());assertEquals(202,accepted.httpStatus());assertEquals("{\"job\":\"123\"}",accepted.responseBody());
             assertEquals("POST",method.get());assertEquals("test-only-key",key.get());assertEquals("application/octet-stream",type.get());assertArrayEquals(csv,received.get());
-            var rejected=gateway.submit(new Store("b","c","Company","B",base+"/store-b/items/files/menu.csv","now"),csv,"accepted");
+            var rejected=gateway.submit(new Store("b","c","Company","B",base+"/store-b/items/files/menu.csv","now"),csv);
             assertEquals("Rejected",rejected.status());assertEquals(422,rejected.httpStatus());assertTrue(rejected.responseBody().contains("invalid"));assertFalse(rejected.responseBody().contains("test-only-key"));
         } finally {stub.stop(0);}
     }
 
     @Test void refusesUnapprovedHostAndMissingCredentials() {
-        var config=new VusionProperties("live","","application/octet-stream","api-eu.vusion.io",3,false);
+        var config=new VusionProperties("","application/octet-stream","api-eu.vusion.io",3,false);
         assertThrows(RuntimeException.class,()->config.validateEndpoint("https://example.com/"));
-        var result=new HttpVusionGateway(config).submit(new Store("a","c","Company","A","https://api-eu.vusion.io/menu.csv","now"),new byte[]{1},"");
+        var result=new HttpVusionGateway(config).submit(new Store("a","c","Company","A","https://api-eu.vusion.io/menu.csv","now"),new byte[]{1});
         assertEquals("Failed",result.status());assertNull(result.httpStatus());
     }
 }

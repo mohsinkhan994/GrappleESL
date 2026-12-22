@@ -1,6 +1,6 @@
 # GrappleESL
 
-A multi-company administration and product management application for electronic shelf labels (ESLs). The backend is a Java 21 / Spring Boot 4 modular monolith. The frontend is React and TypeScript with Vite.
+A multi-company administration and product management application for electronic shelf labels (ESLs). The backend is a Java 21 / Spring Boot 4 modular monolith. The frontend is React and TypeScript with Vite, Tailwind CSS and shadcn/ui. It uses Geist typography and a graphite/teal theme with user-selectable dark and light appearances.
 
 Client requirements, scope and integration assumptions are recorded in [AGENTS.md](AGENTS.md).
 
@@ -10,9 +10,9 @@ Client requirements, scope and integration assumptions are recorded in [AGENTS.m
 - A unique Vusion API URL is configured per store. The shared subscription key is configured centrally in the Java backend.
 - Store-scoped product catalogue, individual product creation/editing and CSV import.
 - Dynamic CSV fields, including additional and reordered columns. Accepted partial updates merge fields by item code.
-- Vendor adapter sends a POST with the original CSV bytes and the Ocp-Apim-Subscription-Key header. Mock and live modes are selected on the backend, never by the browser.
+- Vendor adapter sends a POST with the original CSV bytes and the Ocp-Apim-Subscription-Key header. The backend performs live submissions.
 - JWT authentication, database-backed sessions and store/company access checks.
-- Audit records for sign-in/out, company/store changes and each CSV/product submission. HTTP status and response body are captured when the integration provides them.
+- Audit records for CSV uploads and product create/update submissions, including failures. HTTP status and response body are captured when the integration provides them.
 
 ## Layout
 
@@ -26,7 +26,7 @@ GrappleESL/
 │       ├── company/                  Company management and administration API
 │       ├── store/                    Store data and API URLs
 │       ├── product/                  Product service, CSV parser and persistence
-│       ├── integration/              Vusion HTTP adapter and mock adapter
+│       ├── integration/              Vusion HTTP adapter
 │       ├── audit/                    Audit service and persistence
 │       ├── common/                   Shared API contracts and errors
 │       └── config/                   Local seed and migration support
@@ -39,18 +39,55 @@ GrappleESL/
 └── scripts/migrate-legacy.py          One-time migration from the old local demo
 ```
 
-## Run locally
+## Run locally with Docker Compose
 
-Requires Java 21+, Maven, Node.js 22.13+ and npm.
+Docker Desktop (or Docker Engine with Compose) is required. Compose runs PostgreSQL, the Java backend and the React frontend served through Nginx. Nginx forwards `/api` to the backend on the private Compose network.
 
-Terminal 1 — backend:
+From the project root, initialize the ignored local environment (safe to rerun):
 
 ```bash
+python3 scripts/setup-docker-env.py
+docker compose up --build -d
+```
+
+| Service | Address |
+| --- | --- |
+| Frontend | http://localhost:8895 |
+| Backend API | http://localhost:8080 |
+| Backend readiness | http://localhost:8080/api/health |
+| PostgreSQL | localhost:5432 |
+
+The database name, user and private password are configured in `.env`. PostgreSQL stores its data in the named Docker volume `grappleesl_postgres-data`. The backend bind-mounts `backend/.local` for local account credentials, JWT signing key and one-time migration files. Flyway applies schema migrations automatically.
+
+The local profile creates demo accounts on first startup and writes credentials to `backend/.local/credentials.json` (ignored by Git). Migrated login accounts retain their passwords. A fresh database uses the GrappleESL demo email domain.
+
+```bash
+docker compose ps
+docker compose logs -f backend
+docker compose down
+```
+
+The PostgreSQL volume survives `docker compose down`. Avoid `docker compose down -v` unless you intend to delete the database. All published ports are bound to loopback by default.
+
+## Develop without rebuilding the application containers
+
+Java 21+, Maven, Node.js 22.13+ and npm are required. Keep PostgreSQL running in Docker:
+
+```bash
+python3 scripts/setup-docker-env.py
+docker compose up -d postgres
+```
+
+Terminal 1 — backend, from the project root:
+
+```bash
+set -a
+source .env
+set +a
+export GRAPPLE_ESL_DB_URL="jdbc:postgresql://127.0.0.1:${GRAPPLE_ESL_DB_PORT:-5432}/${GRAPPLE_ESL_DB_NAME:-grappleesl}"
 cd backend
 mvn spring-boot:run
 ```
-
-The backend listens on http://127.0.0.1:8080. Local mode uses a persistent H2 database at backend/.local/grappleesl.mv.db. Flyway applies migrations automatically. The local profile creates demo accounts on first startup and writes credentials to backend/.local/credentials.json (ignored by Git). Previously migrated local login accounts retain their passwords. A fresh database uses the new GrappleESL demo email domain.
 
 Terminal 2 — frontend, from the project root:
 
@@ -59,50 +96,58 @@ npm --prefix frontend ci
 npm start
 ```
 
-Open http://127.0.0.1:8895. Vite proxies /api to the Spring Boot backend. To change the frontend port, use `npm start -- --port 8896`. The backend base address is configurable through `GRAPPLE_ESL_BACKEND_URL`.
+If the application containers are already running, stop `frontend` and `backend` first so the local development processes can use their ports. Both modes use the same PostgreSQL database.
+
+## Migration from the earlier H2 demo
+
+The active application uses PostgreSQL exclusively. To migrate an older H2 project, stop its backend and run `python3 scripts/migrate-h2-to-postgres.py` (pass `--h2-driver /path/to/h2.jar` if necessary). The read-only exporter preserves companies, stores, account hashes, products and audit records in the ignored `backend/.local/postgres-import.json` file. The first local Spring Boot startup imports that snapshot into an empty PostgreSQL database. Old sessions are intentionally not migrated; sign in again after migration.
+
+## Company management
+
+Sign in as the central administrator and open Companies. Register, search, view, edit, activate or deactivate companies. Each profile includes trade names in English and Arabic, Qatar commercial registration (CR), commercial permit and establishment registration numbers, legal form, business activities, CR validity dates, registered capital in QAR, registered address and business contacts. Only the trade name is mandatory during onboarding; when provided, the CR number must be unique. Deactivation suspends customer access and publishing and revokes existing customer sessions. Product activity is recorded independently from the company directory.
+
+The initial field selection is based on the [Qatar Ministry of Commerce and Industry commercial register amendment form](https://www.moci.gov.qa/wp-content/uploads/2022/06/Application-to-mark-a-commercial-register_en.pdf) and [Qatar Single Window investor information](https://investor.sw.gov.qa/wps/portal/investors/information-center/). The company profile records the details supplied by the administrator; further registration requirements can be confirmed with the client.
 
 ## CSV integration
 
-Mock mode is the local default, so the demo can safely exercise success and rejection without contacting Vusion.
-
-When the vendor test store is approved for live uploads, start the backend with the shared API key set as a private environment variable. The following example prompts without putting the value in shell history:
+CSV uploads and individual product publishes send real POST requests to Vusion. Set the shared subscription key in your private `.env` file using `GRAPPLE_ESL_VUSION_API_KEY`, then recreate the backend:
 
 ```bash
-cd backend
-read -s GRAPPLE_ESL_VUSION_API_KEY
-export GRAPPLE_ESL_VUSION_API_KEY
-GRAPPLE_ESL_VUSION_MODE=live mvn spring-boot:run
+docker compose up -d --force-recreate backend
 ```
+
+Previous simulated submissions remain in the audit history and are marked as such.
 
 Configure the store endpoint in Companies & stores. Fresh installations have synthetic demo stores with no live API URLs. The migrated local database preserves its already-configured store endpoint.
 
 | Variable | Purpose | Default |
 | --- | --- | --- |
-| GRAPPLE_ESL_VUSION_MODE | mock or live adapter | mock |
 | GRAPPLE_ESL_VUSION_API_KEY | Shared subscription key | unset |
 | GRAPPLE_ESL_VUSION_CONTENT_TYPE | POST content type | application/octet-stream |
 | GRAPPLE_ESL_VUSION_HOST | Allowed vendor hostname | api-eu.vusion.io |
 | GRAPPLE_ESL_VUSION_TIMEOUT | Request timeout (seconds) | 30 |
 
-The adapter forwards the uploaded file as a raw byte body, preserving the original CSV. HTTP 2xx indicates API acceptance; 4xx indicates rejection; 5xx and transport failures are recorded as unknown. API acceptance does not verify physical device synchronization. The vendor's exact content type and partial-update/replacement semantics still need confirmation from the client's Postman collection before production use.
+The adapter forwards the uploaded file as a raw byte body, preserving the original CSV. HTTP 2xx indicates API acceptance; 4xx indicates rejection; 5xx and transport failures are recorded as unknown. HTTP 200 returns a correlation ID. From Activity logs, open the submission and select Check Vusion status to query the existing event, including processing status, valid and invalid records, and item changes. No CSV is resent by this action. API acceptance does not verify physical device synchronization. The client's Postman request uses a binary CSV body. The content type is configurable; partial-update/replacement semantics still need confirmation before production use.
 
 ## API
 
 - POST /api/auth/login
 - POST /api/auth/logout
 - GET /api/workspace
-- POST /api/companies
+- POST /api/companies — register a company with Qatar commercial registration details.
+- PUT /api/companies/{id} — update registration and contact details.
+- PATCH /api/companies/{id}/status — activate or deactivate company access.
 - POST /api/companies/{companyId}/stores
 - PUT /api/stores/{storeId}
 - POST /api/stores/{storeId}/products — create product from dynamic fields.
 - PUT /api/stores/{storeId}/products/{itemCode} — update product fields.
-- POST /api/stores/{storeId}/products/import — multipart CSV and mock outcome. The Java service forwards raw bytes to Vusion. Individual product forms are converted into CSV by the backend.
+- POST /api/stores/{storeId}/products/import — multipart CSV. The Java service forwards raw bytes to Vusion. Individual product forms are converted into CSV by the backend.
 
 JWT sessions use an HttpOnly, SameSite cookie. The backend verifies the token and checks current database permissions on each request. Customer accounts are scoped to their company and optional assigned store; the seeded central administrator manages all companies. Because the client's existing authentication system is not yet confirmed, external identity integration remains a later phase.
 
 ## Database and production direction
 
-The local profile uses H2. The prod profile uses PostgreSQL through GRAPPLE_ESL_DB_URL, GRAPPLE_ESL_DB_USER and GRAPPLE_ESL_DB_PASSWORD. Set GRAPPLE_ESL_JWT_SECRET in production and provision authorized users before exposing the service. Secrets and local data are ignored by Git.
+Both local and production profiles use PostgreSQL. The production database connection is configured through GRAPPLE_ESL_DB_URL, GRAPPLE_ESL_DB_USER and GRAPPLE_ESL_DB_PASSWORD. Set GRAPPLE_ESL_JWT_SECRET in production and provision authorized users before exposing the service. Secrets and local data are ignored by Git.
 
 ## Checks
 

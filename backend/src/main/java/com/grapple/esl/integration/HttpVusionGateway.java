@@ -10,11 +10,9 @@ import java.time.Duration;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 @Component
-@ConditionalOnProperty(name="grapple.integration.mode", havingValue="live")
 public class HttpVusionGateway implements CsvGateway {
     private static final int RESPONSE_LIMIT=65536;
     private final VusionProperties properties;
@@ -24,7 +22,7 @@ public class HttpVusionGateway implements CsvGateway {
         this.client=HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).followRedirects(HttpClient.Redirect.NEVER).build();
     }
 
-    @Override public IntegrationResult submit(Store store, byte[] csv, String ignored) {
+    @Override public IntegrationResult submit(Store store, byte[] csv) {
         if (properties.apiKey()==null || properties.apiKey().isBlank()) {
             return new IntegrationResult("Failed",null,"","The shared Vusion API key is not configured.", "live");
         }

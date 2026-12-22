@@ -1,6 +1,7 @@
 package com.grapple.esl.auth;
 
 import com.nimbusds.jose.jwk.source.ImmutableSecret;
+import com.grapple.esl.company.CompanyRepository;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.*;
@@ -54,7 +55,7 @@ public class SecurityConfig {
 
     @Bean JwtEncoder jwtEncoder(SecretKey key) { return new NimbusJwtEncoder(new ImmutableSecret<>(key)); }
 
-    @Bean JwtDecoder jwtDecoder(SecretKey key,UserRepository users) {
+    @Bean JwtDecoder jwtDecoder(SecretKey key,UserRepository users,CompanyRepository companies) {
         NimbusJwtDecoder decoder=NimbusJwtDecoder.withSecretKey(key).macAlgorithm(MacAlgorithm.HS256).build();
         var audience=new JwtClaimValidator<List<String>>("aud", values->values!=null&&values.contains(AUDIENCE));
         decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(JwtValidators.createDefaultWithIssuer(ISSUER),audience));
@@ -62,7 +63,7 @@ public class SecurityConfig {
             Jwt jwt=decoder.decode(token);
             if(jwt.getId()==null||jwt.getSubject()==null||jwt.getExpiresAt()==null||
                 !users.sessionActive(jwt.getId(),jwt.getSubject(),System.currentTimeMillis()/1000)||
-                users.find(jwt.getSubject()).filter(user->!user.disabled()).isEmpty()) {
+                users.find(jwt.getSubject()).filter(user->!user.disabled() && (user.admin() || companies.isActive(user.companyId()))).isEmpty()) {
                 throw new BadJwtException("Session expired or revoked");
             }
             return jwt;
@@ -73,10 +74,10 @@ public class SecurityConfig {
         DefaultBearerTokenResolver headerResolver=new DefaultBearerTokenResolver();
         http.csrf(csrf->csrf.disable())
             .sessionManagement(session->session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-            .authorizeHttpRequests(auth->auth.requestMatchers("/api/auth/login").permitAll().anyRequest().authenticated())
+            .authorizeHttpRequests(auth->auth.requestMatchers("/api/auth/login","/api/health").permitAll().anyRequest().authenticated())
             .addFilterBefore(new OriginFilter(),org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter.class)
             .oauth2ResourceServer(resource->resource.bearerTokenResolver(request->{
-                if(request.getRequestURI().equals("/api/auth/login")) return null;
+                if(List.of("/api/auth/login","/api/health").contains(request.getRequestURI())) return null;
                 String header=headerResolver.resolve(request);
                 if(header!=null) return header;
                 if(request.getCookies()!=null) for(Cookie cookie:request.getCookies()) {

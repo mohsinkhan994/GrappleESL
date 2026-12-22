@@ -1,13 +1,42 @@
-import { Upload, Package, FileSpreadsheet, CheckCircle2, CircleAlert, ShieldCheck, Monitor, ChevronRight, ClipboardList } from "lucide-react";
+import { Upload, Package, FileSpreadsheet, CheckCircle2, CircleAlert, ShieldCheck, Monitor, ChevronRight, ClipboardList, Building2, Store, Clock3 } from "lucide-react";
 import type { Persona, Snapshot, Audit } from "@/shared/types";
 import { AuditTable } from "@/features/audit/AuditTable";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+
+function dayKey(date: Date) {
+  return `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
+}
 
 export function Overview({ p, data, admin, navigate, setDetail }: { p: Persona; data: Snapshot; admin: boolean; navigate: (view: string) => void; setDetail: (log: Audit) => void }) {
-  const submissions = data.logs.filter(log => ["CSV upload","Product edit","Product create"].includes(log.source));
+  const submissions = data.logs.filter(log => log.mode === "live" && ["CSV upload","Product edit","Product create"].includes(log.source));
   const accepted = submissions.filter(log => log.status === "Accepted").length;
-  const failures = submissions.filter(log => log.status !== "Accepted" && log.status !== "Pending").length;
-  return (
-    <><section className="heading"><div><div className="eyebrow">STORE OPERATIONS</div><h1>Overview</h1><p>Good to see you, {p.name.split(" ")[0]}. Here’s what’s happening across {admin?"your customer stores":"your store"}.</p></div>{<button className="primary" onClick={()=>navigate("CSV upload")}><Upload size={19}/> Upload CSV</button>}</section><div className="stats">{[{label:"Total products",n:data.products.length,icon:Package,sub:"In product catalogue",kind:"blue"},{label:"Total submissions",n:submissions.length,icon:FileSpreadsheet,sub:"Recorded uploads & edits",kind:"purple"},{label:"Accepted",n:accepted,icon:CheckCircle2,sub:"API accepted submissions",kind:"green"},{label:"Failed",n:failures,icon:CircleAlert,sub:"Require attention",kind:"orange"}].map(s=><div className="stat" key={s.label}><div className={"stat-icon "+s.kind}><s.icon size={21}/></div><span>{s.label}</span><strong>{s.n}</strong><small>{s.sub}</small></div>)}</div>
-<div className="overview-lower"><div className="card flow-card"><div className="card-title"><div><h2>Publish product data</h2><p>How updates reach VusionCloud</p></div><span className="soft-tag">{data.mode==="live"?"Live":"Simulation"}</span></div><div className="flow"><div className="flow-step"><span><FileSpreadsheet size={24}/></span><strong>Product data</strong><small>CSV or edit</small></div><ChevronRight size={20}/><div className="flow-step"><span><ShieldCheck size={24}/></span><strong>Validation</strong><small>Check format</small></div><ChevronRight size={20}/><div className="flow-step"><span><Monitor size={24}/></span><strong>VusionCloud</strong><small>{data.mode==="live"?"Live API":"Mock API"}</small></div></div><div className="flownote"><CheckCircle2 size={17}/> Every submission is recorded with its user, store and outcome.</div></div><div className="card quick"><div className="card-title"><div><h2>Quick actions</h2><p>Common store tasks</p></div></div>{(!admin?[["CSV upload","Upload product file",Upload],["Products","Manage catalogue",Package],["Activity logs","View audit trail",ClipboardList]]:[["Companies & stores","Manage companies and stores",Package],["CSV upload","Upload product file",Upload],["Products","View customer catalogues",Package],["Activity logs","Review customer activity",ClipboardList]]).map(([v,label,I]:any)=><button key={v} onClick={()=>navigate(v)}><span><I size={19}/></span><strong>{label}</strong><ChevronRight size={17}/></button>)}</div></div><section className="card activity"><div className="card-title"><div><h2>Recent activity</h2><p>Latest product submissions and API outcomes</p></div><button className="secondary" onClick={()=>navigate("Activity logs")}>View all <ChevronRight size={16}/></button></div><AuditTable logs={data.logs.slice(0,5)} admin={admin} compact navigate={navigate} setDetail={setDetail} /></section></>
-  );
+  const pending = submissions.filter(log => log.status === "Pending").length;
+  const failures = submissions.length - accepted - pending;
+  const days = Array.from({length:7},(_,index)=> {
+    const date=new Date(); date.setDate(date.getDate()-6+index);
+    return { label:date.toLocaleDateString(undefined,{weekday:"short"}), date:date.toLocaleDateString(), count:submissions.filter(log=>dayKey(new Date(log.created))===dayKey(date)).length };
+  });
+  const max = Math.max(1,...days.map(day=>day.count));
+  const metrics=[
+    {label:"Total products",n:data.products.length,icon:Package,sub:"In product catalogue"},
+    {label:"Total submissions",n:submissions.length,icon:FileSpreadsheet,sub:"Live uploads & edits"},
+    {label:"Accepted",n:accepted,icon:CheckCircle2,sub:"API accepted submissions"},
+    {label:"Failed",n:failures,icon:CircleAlert,sub:"Require attention"},
+  ];
+  const actions=admin?[
+    {view:"Companies",label:"Manage companies",Icon:Building2}, {view:"Stores",label:"Manage stores",Icon:Store},
+    {view:"CSV upload",label:"Upload product file",Icon:Upload}, {view:"Products",label:"View customer catalogues",Icon:Package},
+    {view:"Activity logs",label:"Review customer activity",Icon:ClipboardList},
+  ]:[{view:"CSV upload",label:"Upload product file",Icon:Upload},{view:"Products",label:"Manage catalogue",Icon:Package},{view:"Activity logs",label:"View audit trail",Icon:ClipboardList}];
+  return <>
+    <section className="heading"><div><h1>Overview</h1><p>Good to see you, {p.name.split(" ")[0]}. Here’s what’s happening across {admin?"your customer stores":"your store"}.</p></div><Button className="primary" onClick={()=>navigate("CSV upload")}><Upload size={19}/> Upload CSV</Button></section>
+    <div className="stats">{metrics.map(metric=><Card className="card stat" key={metric.label}><div className="stat-label"><span>{metric.label}</span><span className="stat-icon"><metric.icon size={17}/></span></div><strong className="stat-value">{metric.n}</strong><small>{metric.sub}</small></Card>)}</div>
+    <div className="overview-lower">
+      <Card className="card chart-card gap-0 py-0"><div className="card-title"><div><h2>Product submissions</h2><p>Upload and edit activity over the last seven days</p></div><span className="soft-tag">Last 7 days</span></div><div className="chart-summary"><div className="chart-bars" role="img" aria-label={days.map(day=>`${day.date}: ${day.count} submissions`).join(", ")}>{days.map((day,index)=><div className="chart-bar-column" key={index} title={`${day.date} · ${day.count} submissions`}><span className="text-[11px] font-medium text-foreground">{day.count}</span><div className="chart-bar-track"><div className="chart-bar-fill" style={{height:`${day.count/max*100}%`}}/></div><small>{day.label}</small></div>)}</div><div className="chart-legend"><i/> Live Vusion submissions</div></div></Card>
+      <Card className="card gap-0 py-0"><div className="card-title"><div><h2>Submission status</h2><p>API outcomes across accessible stores</p></div><span className="stat-icon"><Clock3 size={17}/></span></div><div className="outcome-metrics">{[{label:"Accepted",count:accepted,color:"var(--teal)"},{label:"Pending",count:pending,color:"var(--warning)"},{label:"Needs attention",count:failures,color:"var(--error)"}].map(outcome=><div className="outcome-metric" key={outcome.label}><div><span>{outcome.label}</span><strong>{outcome.count}</strong></div><div className="outcome-track"><div className="outcome-fill" style={{width:`${submissions.length?outcome.count/submissions.length*100:0}%`,background:outcome.color}}/></div></div>)}</div></Card>
+    </div>
+    <div className="overview-lower"><Card className="card gap-0 py-0"><div className="card-title"><div><h2>Publish product data</h2><p>How updates reach VusionCloud</p></div><span className="soft-tag">Live</span></div><div className="flow"><div className="flow-step"><span><FileSpreadsheet size={19}/></span><div><strong>Product data</strong><small>CSV or edit</small></div></div><ChevronRight size={17}/><div className="flow-step"><span><ShieldCheck size={19}/></span><div><strong>Validation</strong><small>Check format</small></div></div><ChevronRight size={17}/><div className="flow-step"><span><Monitor size={19}/></span><div><strong>VusionCloud</strong><small>Live API</small></div></div></div><div className="flownote"><CheckCircle2 size={16}/> Every submission is recorded with its user, store and outcome.</div></Card><Card className="card quick gap-0 py-0"><div className="card-title"><div><h2>Quick actions</h2><p>Common store tasks</p></div></div><div className="quick-list">{actions.map(({view,label,Icon})=><Button variant="ghost" key={view} onClick={()=>navigate(view)}><span><Icon size={16}/></span><strong>{label}</strong><ChevronRight size={16}/></Button>)}</div></Card></div>
+    <Card className="card activity gap-0 py-0"><div className="card-title"><div><h2>Recent activity</h2><p>Latest product submissions and API outcomes</p></div><Button variant="outline" className="secondary" onClick={()=>navigate("Activity logs")}>View all <ChevronRight size={16}/></Button></div><AuditTable logs={data.logs.slice(0,5)} admin={admin} compact navigate={navigate} setDetail={setDetail}/></Card>
+  </>;
 }

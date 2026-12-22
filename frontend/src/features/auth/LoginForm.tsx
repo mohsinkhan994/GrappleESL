@@ -1,13 +1,20 @@
+import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
 import { useState } from "react";
 import { Eye, EyeOff, LockKeyhole, Mail, Monitor, ShieldCheck } from "lucide-react";
+
+import { Brand } from "@/components/Brand";
+import { ThemeButton, type Theme } from "@/components/ThemeButton";
 
 type Props = {
   error: string;
   busy: boolean;
   login: (email: string, password: string) => void;
+  theme: Theme;
+  toggleTheme: () => void;
 };
 
-export function LoginForm({ error, busy, login }: Props) {
+export function LoginForm({ error, busy, login, theme, toggleTheme }: Props) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -15,9 +22,8 @@ export function LoginForm({ error, busy, login }: Props) {
   return (
     <div className="login">
       <div className="login-hero">
-        <div className="brand"><div className="brand-logo"><Monitor size={25} /></div>GrappleESL<span>·</span></div>
+        <Brand/>
         <div>
-          <div className="login-kicker"><span /> MENU DISPLAY OPERATIONS</div>
           <h1>Your menu.<br />Every display.<br /><em>One place.</em></h1>
           <p>Manage product data, publish changes and track every update across your store's electronic displays.</p>
           <div className="login-stats">
@@ -27,7 +33,7 @@ export function LoginForm({ error, busy, login }: Props) {
         </div>
         <small>Product display management</small>
       </div>
-      <div className="login-body">
+      <div className="login-body"><ThemeButton theme={theme} toggle={toggleTheme} className="login-theme"/>
         <div className="login-box">
           <h2>Sign in to GrappleESL</h2>
           <p>Enter your account credentials to access your workspace.</p>
@@ -39,23 +45,23 @@ export function LoginForm({ error, busy, login }: Props) {
             <label htmlFor="login-email">Email address</label>
             <div className="login-input">
               <Mail size={18} />
-              <input id="login-email" type="email" autoComplete="username" required maxLength={254}
+              <Input id="login-email" type="email" autoComplete="username" required maxLength={254}
                 placeholder="name@example.com" value={email} onChange={event => setEmail(event.target.value)} />
             </div>
             <label htmlFor="login-password">Password</label>
             <div className="login-input">
               <LockKeyhole size={18} />
-              <input id="login-password" type={showPassword ? "text" : "password"} autoComplete="current-password"
+              <Input id="login-password" type={showPassword ? "text" : "password"} autoComplete="current-password"
                 required maxLength={1024} placeholder="Enter your password" value={password}
                 onChange={event => setPassword(event.target.value)} />
-              <button type="button" className="iconbtn password-toggle" aria-label={showPassword ? "Hide password" : "Show password"}
+              <Button type="button" variant="ghost" size="icon" className="iconbtn password-toggle" aria-label={showPassword ? "Hide password" : "Show password"}
                 onClick={() => setShowPassword(value => !value)}>
                 {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
-              </button>
+              </Button>
             </div>
-            <button type="submit" className="primary wide login-submit" disabled={busy}>
+            <Button type="submit" className="primary wide login-submit" disabled={busy}>
               {busy ? "Signing in..." : "Sign in"}
-            </button>
+            </Button>
           </form>
           <div className="login-foot"><ShieldCheck size={17} /> Private workspace · Secure sign-in.</div>
         </div>

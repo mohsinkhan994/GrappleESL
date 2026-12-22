@@ -1,6 +1,7 @@
 package com.grapple.esl.auth;
 
 import com.grapple.esl.common.ApiException;
+import com.grapple.esl.company.CompanyRepository;
 import com.grapple.esl.store.Store;
 import com.grapple.esl.store.StoreRepository;
 import java.util.List;
@@ -11,7 +12,8 @@ import org.springframework.stereotype.Service;
 public class AccessService {
     private final UserRepository users;
     private final StoreRepository stores;
-    public AccessService(UserRepository users, StoreRepository stores) { this.users=users; this.stores=stores; }
+    private final CompanyRepository companies;
+    public AccessService(UserRepository users, StoreRepository stores, CompanyRepository companies) { this.users=users; this.stores=stores; this.companies=companies; }
     public UserAccount user(Jwt jwt) {
         return users.find(jwt.getSubject()).filter(u -> !u.disabled()).orElseThrow(ApiException::forbidden);
     }
@@ -21,6 +23,9 @@ public class AccessService {
     }
     public Store requireStore(UserAccount user, String id) {
         return stores.find(id).filter(store -> canAccess(user,store)).orElseThrow(ApiException::forbidden);
+    }
+    public void requireActiveCompany(Store store) {
+        if (!companies.isActive(store.companyId())) throw ApiException.badRequest("This company is inactive. Activate it before publishing products.");
     }
     public List<Store> stores(UserAccount user) { return stores.findAll().stream().filter(store -> canAccess(user,store)).toList(); }
 }
