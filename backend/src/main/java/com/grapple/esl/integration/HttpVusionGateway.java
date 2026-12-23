@@ -29,7 +29,7 @@ public class HttpVusionGateway implements CsvGateway {
         if (store.apiUrl()==null || store.apiUrl().isBlank()) {
             return new IntegrationResult("Failed",null,"","This store has no Vusion API URL.", "live");
         }
-        URI endpoint=properties.validateEndpoint(store.apiUrl());
+        URI endpoint=properties.validateFileEndpoint(store.apiUrl());
         HttpRequest request=HttpRequest.newBuilder(endpoint).timeout(Duration.ofSeconds(properties.timeoutSeconds()))
             .header("Ocp-Apim-Subscription-Key", properties.apiKey())
             .header("Content-Type", properties.contentType())

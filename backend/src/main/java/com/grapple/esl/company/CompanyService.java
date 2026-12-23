@@ -1,6 +1,8 @@
 package com.grapple.esl.company;
 
 import com.grapple.esl.auth.*;
+import com.grapple.esl.audit.AuditRepository;
+import java.util.Objects;
 import com.grapple.esl.common.ApiException;
 import com.grapple.esl.integration.VusionProperties;
 import com.grapple.esl.store.*;
@@ -23,11 +25,12 @@ public class CompanyService {
     private final Validator validator;
     private final TransactionTemplate transactions;
     private final UserRepository users;
+    private final AuditRepository audits;
 
     public CompanyService(CompanyRepository companies, StoreRepository stores, AccessService access,
-                          VusionProperties integration, Validator validator, TransactionTemplate transactions, UserRepository users) {
+                          VusionProperties integration, Validator validator, TransactionTemplate transactions, UserRepository users, AuditRepository audits) {
         this.companies=companies;this.stores=stores;this.access=access;this.integration=integration;
-        this.validator=validator;this.transactions=transactions;this.users=users;
+        this.validator=validator;this.transactions=transactions;this.users=users;this.audits=audits;
     }
 
     public Company create(UserAccount actor, CompanyRequest request) {
@@ -44,6 +47,7 @@ public class CompanyService {
         return mutate(actor, () -> {
             validate(request);
             Company previous = companies.findForUpdate(id).orElseThrow(() -> ApiException.notFound("Company not found."));
+            if("released".equals(previous.registrationStatus())) throw ApiException.badRequest("Released registrations are retained as history.");
             Company company = profile(id, previous.created(), previous.active(), previous.registrationStatus(), request);
             companies.update(company);
             return company;
@@ -98,12 +102,14 @@ public class CompanyService {
         if(!company.active()) throw ApiException.badRequest("Activate this company before adding stores.");
         if (!actor.admin() && url != null && !url.isBlank()) throw ApiException.forbidden();
         String endpoint=endpoint(url);
+        if(endpoint!=null) stores.requireUniqueVendorStore(integration.vendorStoreId(endpoint),id.trim());
         Store store=new Store(id.trim(),company.id(),company.name(),name.trim(),endpoint,Instant.now().toString());
         stores.insert(store);
         return store;
     }
     @Transactional public Store updateStore(UserAccount actor,String id,String name,String url) {
-        Store previous=access.requireStore(actor,id);
+        access.requireStore(actor,id);
+        Store previous=stores.findForUpdate(id).orElseThrow(ApiException::forbidden);
         access.requireCompanyManager(actor,previous.companyId());
         if (!actor.admin()) {
             if (url != null) throw ApiException.forbidden();
@@ -111,12 +117,15 @@ public class CompanyService {
             stores.updateName(id, name.trim());
             return stores.find(id).orElseThrow();
         }
-        Store store=new Store(id,previous.companyId(),previous.company(),name.trim(),endpoint(url),previous.created());
+        String endpoint=endpoint(url);
+        if(!Objects.equals(endpoint,previous.apiUrl()) && audits.hasUnresolved(id)) throw ApiException.badRequest("Reconcile the current submission before changing the Vusion endpoint.");
+        if(endpoint!=null) stores.requireUniqueVendorStore(integration.vendorStoreId(endpoint),id);
+        Store store=new Store(id,previous.companyId(),previous.company(),name.trim(),endpoint,previous.created());
         stores.update(store);
         return store;
     }
 
     private String endpoint(String url) {
-        return url == null || url.isBlank() ? null : integration.validateEndpoint(url.trim()).toString();
+        return url == null || url.isBlank() ? null : integration.validateFileEndpoint(url.trim()).toString();
     }
 }

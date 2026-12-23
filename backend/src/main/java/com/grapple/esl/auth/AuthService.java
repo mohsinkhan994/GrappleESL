@@ -38,7 +38,7 @@ public class AuthService {
             String status = companies.find(user.companyId()).map(company -> company.registrationStatus()).orElse("");
             String message = switch (status) {
                 case "pending" -> "Your company registration is awaiting approval.";
-                case "rejected" -> "Your company registration was rejected. Contact GrappleESL support.";
+                case "rejected", "released" -> "Your company registration was rejected. Contact GrappleESL support.";
                 default -> "Your company is suspended. Contact your administrator.";
             };
             throw new ApiException(HttpStatus.FORBIDDEN, message);

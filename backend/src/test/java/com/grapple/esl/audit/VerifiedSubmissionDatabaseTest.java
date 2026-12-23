@@ -64,7 +64,7 @@ class VerifiedSubmissionDatabaseTest {
             var monitor=new VusionStatusMonitor(audits,new VusionImportStatusService(config,json){
                 @Override public ImportStatus check(String endpoint,String body) {return result.get();}
             },products,tx);
-            var service=new ProductService(access,products,new CsvParser(),gateway,audit,audits,tx,config);
+            var service=new ProductService(access,products,new CsvParser(),gateway,audit,audits,tx,config,stores);
             byte[] csv="Iten Code,Price,calories\n1,20,150\n".getBytes(StandardCharsets.UTF_8);
             try(var executor=Executors.newSingleThreadExecutor()) {
                 var pending=executor.submit(()->service.importFile(admin,"s","first.csv",csv,"csv"));

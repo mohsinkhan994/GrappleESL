@@ -2,6 +2,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Download, Search, RefreshCw } from "lucide-react";
 import type { Audit,Snapshot } from "@/shared/types";
+import { spreadsheetCsv } from "@/shared/csv";
 import { download } from "@/shared/format";
 import { AuditTable } from "./AuditTable";
 import { activityStatus, activityStatuses, rejectionReason } from "./auditStatus";
@@ -13,7 +14,7 @@ export function ActivityLogs({data,filteredLogs,admin,search,setSearch,status,se
   async function refresh() { setRefreshing(true);try {await refreshLogs();}finally{setRefreshing(false);} }
   function exportLogs(){
     const lines=[["Date","Company","User","Account email","Store","Action","File / record","Submitted products","Status","Total lines","Valid lines","Invalid lines","Ignored lines","Started at","Finished at","Rejection reason","HTTP status","POST receipt","Response body","Mode","Catalogue status","Catalogue note"],...filteredLogs.map(l=>[l.created,l.customer,l.actor,l.actualUser,l.store??"",l.source,l.filename,String(l.count),activityStatus(l),String(l.processing?.records??""),String(l.processing?.valid??""),String(l.processing?.invalid??""),String(l.processing?.ignored??""),l.processing?.startedAt??"",l.processing?.finishedAt??"",rejectionReason(l),String(l.httpStatus??""),l.response,l.responseBody??"",l.mode??"",l.catalogueStatus??"",l.catalogueNote??""])];
-    download("activity-log.csv",lines.map(row=>row.map(value=>'"'+value.replace(/"/g,'""')+'"').join(",")).join("\r\n"));
+    download("activity-log.csv",spreadsheetCsv(lines[0],lines.slice(1)));
   }
   return <><section className="heading"><div><h1>Activity logs</h1><p>Track CSV uploads, product changes and Vusion integration responses.</p></div><div className="sample-actions"><Button variant="outline" className="secondary" onClick={refresh} disabled={refreshing}><RefreshCw size={16}/>{refreshing?"Refreshing…":"Refresh"}</Button><Button variant="outline" className="secondary" onClick={exportLogs}><Download size={18}/> Export logs</Button></div></section>
   <div className="card"><div className="card-title"><div><h2>Product activity <span className="count">{data.logs.length}</span></h2><p>Audit history for product updates and file submissions.</p></div></div><div className="filters"><label className="search"><Search size={18}/><Input aria-label="Search activity logs" placeholder="Search by file or user..." value={search} onChange={e=>setSearch(e.target.value)}/></label>

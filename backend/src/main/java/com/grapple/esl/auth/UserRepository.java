@@ -17,7 +17,7 @@ public class UserRepository {
             rs.getBoolean("disabled"), rs.getInt("failed_attempts"), rs.getLong("locked_until"));
     }
     public Optional<UserAccount> find(String id) { return jdbc.query("SELECT * FROM users WHERE id=?", this::map, id).stream().findFirst(); }
-    public Optional<UserAccount> findByEmail(String email) { return jdbc.query("SELECT * FROM users WHERE email=?", this::map, email).stream().findFirst(); }
+    public Optional<UserAccount> findByEmail(String email) { return jdbc.query("SELECT * FROM users WHERE email=? AND NOT registration_released", this::map, email).stream().findFirst(); }
     public List<UserAccount> findForCompany(String companyId) {
         return jdbc.query("SELECT * FROM users WHERE company_id=? ORDER BY name,email", this::map, companyId);
     }
@@ -26,6 +26,10 @@ public class UserRepository {
     }
     public void setDisabled(String id, boolean disabled) {
         jdbc.update("UPDATE users SET disabled=? WHERE id=?", disabled, id);
+    }
+    public void releaseCompanyRegistration(String companyId) {
+        revokeCompanySessions(companyId);
+        jdbc.update("UPDATE users SET disabled=TRUE,registration_released=TRUE WHERE company_id=? AND role<>'admin'",companyId);
     }
     public void revokeUserSessions(String id) { jdbc.update("DELETE FROM auth_sessions WHERE user_id=?", id); }
     public void insert(UserAccount user) {

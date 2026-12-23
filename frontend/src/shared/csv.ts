@@ -94,10 +94,14 @@ export function catalogueColumns(products: { data: ProductFields }[]): string[] 
   return [...standard, ...fields.values()];
 }
 
-export function csvText(headers: string[], rows: string[][]): string {
-  return [headers, ...rows]
-    .map(row => row.map(value => /[",\r\n]/.test(value) ? '"' + value.replace(/"/g, '""') + '"' : value).join(","))
-    .join("\r\n") + "\r\n";
+/** Spreadsheet exports are separate from the exact bytes uploaded to Vusion. */
+export function spreadsheetCsv(headers: string[], rows: string[][]): string {
+  const safe=(value:string)=>{
+    // Quote every field and neutralize spreadsheet formula prefixes, including leading whitespace and full-width variants.
+    const dangerous=/^[\s\uFEFF\u200B-\u200F]*[=+\-@＝＋－＠]|^[\t\r\n]/u.test(value);
+    return '"'+(dangerous?"\t'"+value:value).replace(/"/g,'""')+'"';
+  };
+  return [headers,...rows].map(row=>row.map(safe).join(",")).join("\r\n")+"\r\n";
 }
 
 export function validateCSV(raw: string): ParsedCSV {

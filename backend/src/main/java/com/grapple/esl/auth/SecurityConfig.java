@@ -12,6 +12,9 @@ import java.nio.file.attribute.PosixFilePermissions;
 import java.security.SecureRandom;
 import java.util.Base64;
 import java.util.List;
+import java.time.Clock;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
 import org.springframework.beans.factory.annotation.Value;
@@ -32,6 +35,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 @Configuration
 public class SecurityConfig {
     public static final String COOKIE="grapple_esl_access";
+    public static final String SESSION_HEADER="X-Grapple-Session";
     static final String ISSUER="grapple-esl", AUDIENCE="grapple-esl-web";
 
     @Bean PasswordEncoder passwordEncoder() { return new Argon2PasswordEncoder(16,32,1,19456,2); }
@@ -70,12 +74,14 @@ public class SecurityConfig {
         };
     }
 
-    @Bean SecurityFilterChain security(HttpSecurity http) throws Exception {
+    @Bean SecurityFilterChain security(HttpSecurity http,@Value("${grapple.auth.public-origin:}") String publicOrigin) throws Exception {
         DefaultBearerTokenResolver headerResolver=new DefaultBearerTokenResolver();
         http.csrf(csrf->csrf.disable())
             .sessionManagement(session->session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(auth->auth.requestMatchers("/api/auth/login","/api/auth/register","/api/health").permitAll().anyRequest().authenticated())
-            .addFilterBefore(new OriginFilter(),org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter.class)
+            .addFilterBefore(new OriginFilter(publicOrigin),org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter.class)
+            .addFilterAfter(new AuthRateLimitFilter(Clock.systemUTC()),OriginFilter.class)
+            .addFilterAfter(new SessionIdentityFilter(),BearerTokenAuthenticationFilter.class)
             .oauth2ResourceServer(resource->resource.bearerTokenResolver(request->{
                 if(List.of("/api/auth/login","/api/auth/register","/api/health").contains(request.getRequestURI())) return null;
                 String header=headerResolver.resolve(request);
@@ -93,18 +99,47 @@ public class SecurityConfig {
         return http.build();
     }
 
-    /** Browser cookie mutations must come from the same origin. */
-    private static class OriginFilter extends OncePerRequestFilter {
+    static URI origin(String value) {
+        URI uri=URI.create(value);
+        if(uri.getHost()==null || uri.getUserInfo()!=null || uri.getRawQuery()!=null || uri.getFragment()!=null ||
+            (!"http".equalsIgnoreCase(uri.getScheme())&&!"https".equalsIgnoreCase(uri.getScheme())) ||
+            (!uri.getRawPath().isEmpty()&&!"/".equals(uri.getRawPath()))) throw new IllegalArgumentException("Invalid public origin");
+        return uri;
+    }
+    private static int port(URI uri) { return uri.getPort()!=-1?uri.getPort():"https".equalsIgnoreCase(uri.getScheme())?443:80; }
+    static boolean sameOrigin(URI source,URI expected) {
+        return source.getScheme().equalsIgnoreCase(expected.getScheme()) && source.getHost().equalsIgnoreCase(expected.getHost()) && port(source)==port(expected);
+    }
+
+    /** Browser cookie mutations must come from the configured public origin. */
+    static final class OriginFilter extends OncePerRequestFilter {
+        private final URI publicOrigin;
+        OriginFilter(String configured) {publicOrigin=configured.isBlank()?null:origin(configured);}
         @Override protected void doFilterInternal(HttpServletRequest request,HttpServletResponse response,FilterChain chain) throws ServletException, IOException {
-            String origin=request.getHeader("Origin");
-            if(origin!=null && !List.of("GET","HEAD","OPTIONS").contains(request.getMethod())) {
+            String supplied=request.getHeader("Origin");
+            if(supplied!=null && !List.of("GET","HEAD","OPTIONS").contains(request.getMethod())) {
                 try {
-                    URI source=URI.create(origin);
-                    if(!source.getScheme().equalsIgnoreCase(request.getScheme()) || source.getAuthority()==null ||
-                       !source.getAuthority().equalsIgnoreCase(request.getHeader("Host"))) {
+                    URI expected=publicOrigin==null?origin(request.getScheme()+"://"+request.getHeader("Host")):publicOrigin;
+                    if(!sameOrigin(origin(supplied),expected)) {
                         response.setStatus(403);response.setContentType("application/json");response.getWriter().write("{\"error\":\"Origin is not allowed.\"}");return;
                     }
                 } catch(RuntimeException ex) {response.sendError(403);return;}
+            }
+            chain.doFilter(request,response);
+        }
+    }
+
+    static final class SessionIdentityFilter extends OncePerRequestFilter {
+        @Override protected void doFilterInternal(HttpServletRequest request,HttpServletResponse response,FilterChain chain) throws ServletException, IOException {
+            var authentication=SecurityContextHolder.getContext().getAuthentication();
+            if(authentication!=null && authentication.getPrincipal() instanceof Jwt jwt) {
+                String session=jwt.getId();
+                String expected=request.getHeader(SESSION_HEADER);
+                response.setHeader(SESSION_HEADER,session);
+                response.setHeader("Cache-Control","no-store");
+                if(expected!=null&&!expected.equals(session)) {
+                    response.setStatus(401);response.setContentType("application/json");response.getWriter().write("{\"error\":\"Your session changed. Please sign in again.\"}");return;
+                }
             }
             chain.doFilter(request,response);
         }

@@ -2,6 +2,7 @@ package com.grapple.esl.company;
 
 import com.grapple.esl.auth.*;
 import com.grapple.esl.common.ApiException;
+import com.grapple.esl.store.StoreRepository;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import java.time.Instant;
@@ -23,14 +24,16 @@ public class RegistrationService {
     private final UserRepository users;
     private final AccountFactory accounts;
     private final AccessService access;
+    private final StoreRepository stores;
 
     public RegistrationService(CompanyRepository companies, CompanyService profiles, UserRepository users,
-                               AccountFactory accounts, AccessService access) {
+                               AccountFactory accounts, AccessService access, StoreRepository stores) {
         this.companies = companies;
         this.profiles = profiles;
         this.users = users;
         this.accounts = accounts;
         this.access = access;
+        this.stores = stores;
     }
 
     @Transactional
@@ -55,9 +58,16 @@ public class RegistrationService {
     @Transactional
     public Company review(UserAccount actor, String id, String decision) {
         access.requireAdmin(actor);
-        if (!"approved".equals(decision) && !"rejected".equals(decision)) throw ApiException.badRequest("Choose approve or reject.");
+        if (!java.util.Set.of("approved","rejected","released").contains(decision)) throw ApiException.badRequest("Choose approve, reject or release.");
         Company company = companies.findForUpdate(id).orElseThrow(() -> ApiException.notFound("Company not found."));
-        if (!"pending".equals(company.registrationStatus())) throw new ApiException(HttpStatus.CONFLICT, "This application has already been reviewed.");
+        if("released".equals(decision)) {
+            if(!"rejected".equals(company.registrationStatus()) || company.active() || stores.existsForCompany(id)) {
+                throw new ApiException(HttpStatus.CONFLICT,"Only rejected registrations without stores can be released.");
+            }
+            users.releaseCompanyRegistration(id);
+        } else if (!"pending".equals(company.registrationStatus())) {
+            throw new ApiException(HttpStatus.CONFLICT, "This application has already been reviewed.");
+        }
         companies.review(id, decision, actor.id(), Instant.now().toString());
         return companies.find(id).orElseThrow();
     }

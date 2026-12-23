@@ -5,7 +5,7 @@ export type Role = "admin" | "company_admin" | "store_manager" | "customer" | "v
 export const roleNames: Record<Role,string> = {admin:"Super Admin", company_admin:"Company Admin", store_manager:"Store Manager", customer:"Store Operator", viewer:"Viewer"};
 export type Member = {id:string; name:string; email:string; role:Role; companyId:string|null; storeId:string|null; disabled:boolean};
 export type Company = {
-  id: string; name: string; created: string; updated: string; active: boolean; registrationStatus: "pending" | "approved" | "rejected";
+  id: string; name: string; created: string; updated: string; active: boolean; registrationStatus: "pending" | "approved" | "rejected" | "released";
   tradeNameArabic: string | null; commercialRegistrationNumber: string | null;
   commercialPermitNumber: string | null; establishmentId: string | null;
   legalForm: string | null; businessActivity: string | null;

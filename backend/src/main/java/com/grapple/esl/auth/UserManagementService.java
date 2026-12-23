@@ -63,6 +63,9 @@ public class UserManagementService {
         UserAccount member = users.find(id).orElseThrow(ApiException::forbidden);
         access.requireCompanyManager(actor, member.companyId());
         if (member.admin() || actor.id().equals(id) || (!actor.admin() && member.companyAdmin())) throw ApiException.forbidden();
+        if(member.companyId()!=null && companies.findForUpdate(member.companyId()).filter(company->"released".equals(company.registrationStatus())).isPresent()) {
+            throw ApiException.badRequest("Released registrations cannot be reactivated. Register the company again.");
+        }
         users.setDisabled(id, disabled);
         if (disabled) users.revokeUserSessions(id);
         return Member.from(users.find(id).orElseThrow());

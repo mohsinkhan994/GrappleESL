@@ -4,7 +4,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Upload, Package, Download, Search, Pencil, Plus, ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
 import type { Product, Snapshot } from "@/shared/types";
-import { catalogueColumns, csvText, getField, itemCodeColumn, templateColumns } from "@/shared/csv";
+import { catalogueColumns, spreadsheetCsv, getField, itemCodeColumn, templateColumns } from "@/shared/csv";
 import { download } from "@/shared/format";
 
 type Props={canPublish:boolean;data:Snapshot;filteredProducts:Product[];search:string;setSearch:(value:string)=>void;storeFilter:string;setStoreFilter:(value:string)=>void;setTargetStore:(value:string)=>void;navigate:(view:string)=>void;setEdit:(product:Product)=>void};
@@ -36,7 +36,7 @@ export function ProductCatalogue({canPublish,data,filteredProducts,search,setSea
     <section className="heading"><div><h1>Products</h1><p>Create and update product data used by electronic displays.</p></div>
       {canPublish&&<div className="sample-actions"><Button variant="outline" className="secondary" disabled={!chosen} onClick={createProduct}><Plus size={18}/> Add product</Button><Button className="primary" onClick={()=>{if(chosen)setTargetStore(chosen);navigate("CSV upload");}}><Upload size={18}/> Upload CSV</Button></div>}
     </section>
-    <div className="card"><div className="card-title"><div><h2>Product catalogue <span className="count">{storeProducts.length}</span></h2><p>{headers.length} product fields · Columns adapt to accepted CSV uploads.</p></div><Button variant="outline" className="secondary" disabled={!headers.length||!chosen} onClick={()=>download("catalogue.csv",csvText(headers,storeProducts.map(product=>headers.map(header=>getField(product.data,header)))))}><Download size={17}/> Export CSV</Button></div>
+    <div className="card"><div className="card-title"><div><h2>Product catalogue <span className="count">{storeProducts.length}</span></h2><p>{headers.length} product fields · Columns adapt to accepted CSV uploads.</p></div><Button variant="outline" className="secondary" disabled={!headers.length||!chosen} title="Spreadsheet-safe export. Use your original CSV for exact Vusion values." onClick={()=>download("catalogue.csv",spreadsheetCsv(headers,storeProducts.map(product=>headers.map(header=>getField(product.data,header)))))}><Download size={17}/> Export CSV</Button></div>
       <div className="filters"><label className="search"><Search size={18}/><Input aria-label="Search products" placeholder="Search any product field..." value={search} onChange={e=>setSearch(e.target.value)}/></label>
         <select aria-label="Filter by store" value={storeFilter} onChange={e=>{setStoreFilter(e.target.value);if(e.target.value!=="all")setTargetStore(e.target.value);}}><option value="all">All accessible stores</option>{data.stores.map(store=><option key={store.id} value={store.id}>{store.company} — {store.name}</option>)}</select>
       </div>

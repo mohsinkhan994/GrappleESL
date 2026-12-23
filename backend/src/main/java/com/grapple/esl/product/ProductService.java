@@ -6,6 +6,7 @@ import com.grapple.esl.auth.*;
 import com.grapple.esl.common.ApiException;
 import com.grapple.esl.integration.*;
 import com.grapple.esl.store.Store;
+import com.grapple.esl.store.StoreRepository;
 import java.util.List;
 import java.util.Map;
 import java.util.LinkedHashMap;
@@ -25,11 +26,12 @@ public class ProductService {
     private final AuditRepository audits;
     private final TransactionTemplate transactions;
     private final VusionProperties integration;
+    private final StoreRepository stores;
 
     public ProductService(AccessService access, ProductRepository products, CsvParser parser, CsvGateway gateway,
-                          AuditService audit, AuditRepository audits, TransactionTemplate transactions, VusionProperties integration) {
+                          AuditService audit, AuditRepository audits, TransactionTemplate transactions, VusionProperties integration, StoreRepository stores) {
         this.access=access;this.products=products;this.parser=parser;this.gateway=gateway;
-        this.audit=audit;this.audits=audits;this.transactions=transactions;this.integration=integration;
+        this.audit=audit;this.audits=audits;this.transactions=transactions;this.integration=integration;this.stores=stores;
     }
 
     public Submission publishProduct(UserAccount user,String storeId,String existingCode,Map<String,String> fields) {
@@ -66,6 +68,7 @@ public class ProductService {
             try {
                 access.requireActiveCompany(store);
                 if(audits.hasUnresolved(storeId)) throw ApiException.badRequest("This store has an unresolved submission. Check its activity log before publishing again.");
+                if(store.apiUrl()!=null&&!store.apiUrl().isBlank()) stores.requireUniqueVendorStore(integration.vendorStoreId(store.apiUrl()),store.id());
                 List<CsvParser.Row> rows=parser.parse(content);
                 if("create".equals(source)||"edit".equals(source)) {
                     if(rows.size()!=1) throw ApiException.badRequest("A product form must submit exactly one item.");

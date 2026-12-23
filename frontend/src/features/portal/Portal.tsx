@@ -1,8 +1,8 @@
 import { Button } from "@/components/ui/button";
-import { useEffect,useRef,useState } from "react";
+import { useCallback,useEffect,useRef,useState } from "react";
 import { Activity,CheckCircle2,ChevronRight,CircleAlert,ClipboardList,LayoutDashboard,LogOut,Monitor,Package,Upload,X,Menu,Building2,Store as StoreIcon,PanelLeftClose,PanelLeftOpen,Users } from "lucide-react";
 import { validateCSV,type ParsedCSV } from "@/shared/csv";
-import { api,ApiError } from "@/shared/api";
+import { api,ApiError,resetApiSession,announceSessionChange,sessionChangeEvent,sessionStorageKey } from "@/shared/api";
 import { roleNames,type Snapshot,type Product,type Audit,type Submission } from "@/shared/types";
 import { UserManagement } from "@/features/admin/UserManagement";
 import { LoginForm } from "@/features/auth/LoginForm";
@@ -22,10 +22,24 @@ const empty:Snapshot={persona:null,companies:[],stores:[],products:[],logs:[],mo
 const views=[{name:"Overview",icon:LayoutDashboard},{name:"Companies",icon:Building2},{name:"Stores",icon:StoreIcon},{name:"Users",icon:Users},{name:"Products",icon:Package},{name:"CSV upload",icon:Upload},{name:"Activity logs",icon:ClipboardList}];
 
 export default function Portal() {
+  const [sessionKey,setSessionKey]=useState(0);
+  const reset=useCallback(()=>{resetApiSession();setSessionKey(key=>key+1);},[]);
+  useEffect(()=>{
+    const changed=(event:StorageEvent)=>{if(event.key===sessionStorageKey)reset();};
+    window.addEventListener(sessionChangeEvent,reset);
+    window.addEventListener("storage",changed);
+    return ()=>{window.removeEventListener(sessionChangeEvent,reset);window.removeEventListener("storage",changed);};
+  },[reset]);
+  return <PortalSession key={sessionKey} reset={reset}/>;
+}
+
+function PortalSession({reset}:{reset:()=>void}) {
   const [data,setData]=useState<Snapshot>(empty),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState("");
   const [view,setView]=useState("Overview"),[search,setSearch]=useState(""),[storeFilter,setStoreFilter]=useState("all"),[status,setStatus]=useState("all"),[mobile,setMobile]=useState(false),[targetStore,setTargetStore]=useState("");
   const [file,setFile]=useState<File|null>(null),[preview,setPreview]=useState<ParsedCSV|null>(null),[validation,setValidation]=useState(""),[edit,setEdit]=useState<Product|null>(null),[detail,setDetail]=useState<Audit|null>(null),[notice,setNotice]=useState<Submission>(),[drag,setDrag]=useState(false);
   const inputRef=useRef<HTMLInputElement>(null);
+  const mounted=useRef(true);
+  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
   const logRequestSequence=useRef(0);
   const appliedLogs=useRef(new Set<string>());
   const [theme,setTheme]=useState<Theme>(()=>localStorage.getItem("grapple-theme")==="light"?"light":"dark");
@@ -48,7 +62,7 @@ export default function Portal() {
     setTargetStore(previous=>eligible.some(store=>store.id===previous)?previous:eligible[0]?.id||"");
   }
   function report(error:unknown) {
-    if(error instanceof ApiError&&error.status===401)setData(empty);
+
     setError(error instanceof Error?error.message:"Request failed");
   }
   useEffect(()=>{refresh().catch(error=>{if(!(error instanceof ApiError&&error.status===401))report(error);}).finally(()=>setLoading(false));},[]);
@@ -71,9 +85,12 @@ export default function Portal() {
   }
   const hasPending=data.logs.some(awaitingProcessing);
   useEffect(()=>{
-    if(!p||(!["Overview","Activity logs","Products","CSV upload"].includes(view)&&!notice&&!hasPending)) return;
+    if(!p) return;
     const controller=new AbortController();
-    const poll=()=>{void refreshLogs(controller.signal,false);};
+    const poll=()=>{
+      if(["Overview","Activity logs","Products","CSV upload"].includes(view)||notice||hasPending) void refreshLogs(controller.signal,false);
+      else void api("/api/auth/session",{signal:controller.signal}).catch(()=>{});
+    };
     poll();
     const timer=window.setInterval(poll,hasPending?4000:15000);
     return ()=>{controller.abort();window.clearInterval(timer);};
@@ -82,7 +99,7 @@ export default function Portal() {
   function clearFile(){setFile(null);setPreview(null);setValidation("");}
   async function login(email:string,password:string){
     setBusy(true);setError("");
-    try{await api("/api/auth/login",{method:"POST",body:JSON.stringify({email,password})});await refresh();navigate("Overview");setNotice(undefined);clearFile();}
+    try{await api("/api/auth/login",{method:"POST",body:JSON.stringify({email,password})});resetApiSession();announceSessionChange();await refresh();navigate("Overview");setNotice(undefined);clearFile();}
     catch(error){report(error);}finally{setBusy(false);}
   }
   async function logout(){
@@ -94,7 +111,7 @@ export default function Portal() {
         report(error);setBusy(false);return;
       }
     }
-    setData(empty);setNotice(undefined);setTargetStore("");setEdit(null);setDetail(null);clearFile();navigate("Overview");setBusy(false);
+    if(mounted.current){announceSessionChange();reset();}
   }
   async function selectFile(selected?:File){
     if(!selected)return;setNotice(undefined);setPreview(null);setValidation("");
@@ -124,7 +141,7 @@ export default function Portal() {
     try{await api(path,{method,body:JSON.stringify(body)});await refresh();return true;}catch(error){report(error);return false;}finally{setBusy(false);}
   }
   const filteredLogs=data.logs.filter(log=>(status==="all"||activityStatus(log)===status)&&(storeFilter==="all"||log.store===storeFilter)&&[log.filename,log.actor,log.customer,log.store??"",log.source,rejectionReason(log)].some(value=>value.toLowerCase().includes(search.toLowerCase())));
-  const currentDetail=detail?data.logs.find(log=>log.id===detail.id)??detail:null;
+  const currentDetail=detail?data.logs.find(log=>log.id===detail.id)??null:null;
   const noticeLog=notice?data.logs.find(log=>log.id===notice.id):undefined;
   const noticeStatus=noticeLog?activityStatus(noticeLog):notice?.status;
   const blockedFor=(storeId:string)=>{

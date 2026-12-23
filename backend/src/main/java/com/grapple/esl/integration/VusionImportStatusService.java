@@ -67,7 +67,7 @@ public class VusionImportStatusService {
         } catch (RuntimeException ex) {
             throw ApiException.badRequest("This upload has no Vusion correlation ID.");
         }
-        URI endpoint = properties.validateEndpoint(apiUrl);
+        URI endpoint = properties.validateFileEndpoint(apiUrl);
         var route = FILE_ENDPOINT.matcher(endpoint.getRawPath());
         if (!route.matches()) {
             throw ApiException.badRequest("The store URL does not support a VCloud import status lookup.");

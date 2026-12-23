@@ -11,6 +11,7 @@
     "start": "vite --host 127.0.0.1 --port 8895",
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
+    "test": "node --experimental-strip-types --test tests/*.test.mjs",
     "preview": "vite preview --host 127.0.0.1 --port 8895"
   },
   "dependencies": {
