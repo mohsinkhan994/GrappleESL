@@ -16,7 +16,7 @@ public class AuditService {
         String id=UUID.randomUUID().toString();
         String customer=companies.find(store.companyId()).map(company->company.name()).orElse("GrappleESL");
         repository.insert(new AuditEntry(id,store.companyId(),store.id(),customer,actor.name(),actor.email(),filename,0,
-            "Pending",Instant.now().toString(),"Submission recorded; awaiting outcome.",source,null,null,mode));
+            "Pending",Instant.now().toString(),"Submission recorded; awaiting outcome.",source,null,null,mode),store.apiUrl());
         return id;
     }
 }

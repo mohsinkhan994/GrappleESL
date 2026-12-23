@@ -2,34 +2,41 @@ import { Button } from "@/components/ui/button";
 import { useState } from "react";
 import { RefreshCw } from "lucide-react";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
-import type { Audit } from "@/shared/types";
+import type { Audit, VusionImportStatus } from "@/shared/types";
 import { api } from "@/shared/api";
 import { fmt } from "@/shared/format";
 import { Badge } from "./StatusBadge";
+import { activityStatus, rejectionReason } from "./auditStatus";
 
-type ImportStatus = { correlationId: string; status: string; recordsStatus: string; records: number | null;
-  valid: number | null; invalid: number | null; ignored: number | null; created: number | null;
-  modified: number | null; deleted: number | null; invalidRecords: string | null };
-
-export function AuditDetail({detail,setDetail}:{detail:Audit;setDetail:(log:Audit|null)=>void}) {
-  const [processing,setProcessing]=useState<ImportStatus|null>(null);
+export function AuditDetail({detail,setDetail,refreshLogs}:{detail:Audit;setDetail:(log:Audit|null)=>void;refreshLogs:()=>Promise<void>}) {
   const [checking,setChecking]=useState(false);
   const [error,setError]=useState("");
   const canCheck=detail.mode==="live" && !!detail.responseBody?.includes('"correlationId"');
+  const processing=detail.processing;
+  const currentStatus=activityStatus(detail);
   async function checkStatus() {
-    setChecking(true);setError("");setProcessing(null);
-    try { setProcessing(await api<ImportStatus>(`/api/audit/${encodeURIComponent(detail.id)}/vusion-status`)); }
+    setChecking(true);setError("");
+    try { await api<VusionImportStatus>(`/api/audit/${encodeURIComponent(detail.id)}/vusion-status`); }
     catch (err) { setError(err instanceof Error ? err.message : "Unable to get Vusion status."); }
-    finally { setChecking(false); }
+    finally { await refreshLogs().catch(()=>{});setChecking(false); }
   }
-  const values=[["Reference",detail.id],["Company",detail.customer],["Actor",detail.actor],["Account",detail.actualUser],["Store",detail.store??"—"],["Action",detail.source],["Product count",detail.count],["Time",fmt(detail.created)],["API mode",detail.mode??"—"],["HTTP status",detail.httpStatus??"—"],["Result",detail.response]];
+  const values=[["Reference",detail.id],["Company",detail.customer],["Actor",detail.actor],["Account",detail.actualUser],["Store",detail.store??"—"],["Action",detail.source],["Submitted products",detail.count],["Submitted at",fmt(detail.created)],["API mode",detail.mode??"—"],["HTTP status",detail.httpStatus??"—"],["POST receipt",detail.response]];
+  const reasons=processing?.rejections ?? [];
   return <Sheet open onOpenChange={open=>{if(!open)setDetail(null);}}><SheetContent className="sheet-panel">
-    <SheetHeader><SheetTitle>Action details</SheetTitle><SheetDescription>{detail.filename}</SheetDescription></SheetHeader><div className="sheet-content-body detail"><Badge status={detail.status}/><dl>{values.map(([k,v])=><div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>{detail.responseBody&&<div className="response-body"><h3>API response body</h3><pre>{detail.responseBody}</pre></div>}
-    {canCheck&&<div className="response-body"><h3>Vusion processing result</h3><p className="settings-note">Check whether Vusion finished the import and how many records or items changed.</p><Button variant="outline" className="secondary wide" disabled={checking} onClick={checkStatus}><RefreshCw size={16}/>{checking?"Checking...":"Check Vusion status"}</Button>
-      {error&&<p role="alert" className="error">{error}</p>}
-      {processing&&<><dl>{[["Correlation ID",processing.correlationId],["Event status",processing.status],["Record status",processing.recordsStatus],["Records",processing.records],["Valid",processing.valid],["Invalid",processing.invalid],["Ignored",processing.ignored],["Items created",processing.created],["Items modified",processing.modified],["Items deleted",processing.deleted]].map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value??"—"}</dd></div>)}</dl>
-      {processing.status==="SUCCESS"&&processing.recordsStatus==="FINISHED"&&processing.created===0&&processing.modified===0&&processing.deleted===0&&<p className="settings-note">Vusion finished the import and reported no item changes.</p>}
-      {processing.invalidRecords&&<pre>{processing.invalidRecords}</pre>}</>}
-    </div>}
-    <Button variant="outline" className="secondary wide" onClick={()=>setDetail(null)}>Close</Button></div></SheetContent></Sheet>;
+    <SheetHeader><SheetTitle>Action details</SheetTitle><SheetDescription>{detail.filename}</SheetDescription></SheetHeader>
+    <div className="sheet-content-body detail"><Badge status={currentStatus}/>
+      {canCheck&&<div className="response-body"><h3>Vusion processing result</h3>
+        <div className="processing-counts">{[{label:"Total lines",value:processing?.records},{label:"Valid lines",value:processing?.valid},{label:"Invalid lines",value:processing?.invalid}].map(item=><div key={item.label}><small>{item.label}</small><strong>{item.value??"—"}</strong></div>)}</div>
+        {reasons.length>0?<div className="audit-errors"><h3>Rejection reasons</h3><ul>{reasons.map((reason,index)=><li key={index}><strong>{reason.line==null?"Record":`Line ${reason.line}`}</strong><span>{reason.reason}</span></li>)}</ul></div>:rejectionReason(detail)&&<div className="error">{rejectionReason(detail)}</div>}
+        {processing&&<dl>{[["Correlation ID",processing.correlationId],["Record status",processing.recordsStatus],["Event status",processing.status],["Started at",processing.startedAt?fmt(processing.startedAt):null],["Finished at",processing.finishedAt?fmt(processing.finishedAt):null],["Ignored lines",processing.ignored],["Items created",processing.created],["Items modified",processing.modified],["Items deleted",processing.deleted]].map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value??"—"}</dd></div>)}</dl>}
+        {currentStatus==="Processing"&&<p className="settings-note">Waiting for Vusion to finish processing. Results update automatically.</p>}
+        {currentStatus==="Success"&&processing?.created===0&&processing.modified===0&&processing.deleted===0&&<p className="settings-note">Vusion finished the import and reported no item changes.</p>}
+        {detail.processingCheckedAt&&<p className="settings-note">Last checked {fmt(detail.processingCheckedAt)}</p>}
+        {(error||detail.processingCheckError)&&<p role="alert" className="error">{error||detail.processingCheckError}</p>}
+        <Button variant="outline" className="secondary wide" disabled={checking} onClick={checkStatus}><RefreshCw size={16}/>{checking?"Checking...":"Check Vusion status"}</Button>
+      </div>}
+      <dl>{values.map(([k,v])=><div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+      {detail.responseBody&&<div className="response-body"><h3>Original API response</h3><pre>{detail.responseBody}</pre></div>}
+      <Button variant="outline" className="secondary wide" onClick={()=>setDetail(null)}>Close</Button>
+    </div></SheetContent></Sheet>;
 }

@@ -37,4 +37,40 @@ class VusionImportStatusServiceTest {
             assertEquals(0, result.modified());
         } finally { stub.stop(0); }
     }
+    @Test void recordFailureTakesPrecedenceOverSuccessfulEvent() throws Exception {
+        String id = "00000000-0000-4000-8000-000000000002";
+        AtomicReference<String> records = new AtomicReference<>("""
+            {"status":"FAILURE","count":1,"valid":0,"invalid":1,
+             "startDate":"2025-01-01T10:00:00Z","endDate":"2025-01-01T10:00:01Z",
+             "invalidRecords":[{"recordNumber":1,"errorMessage":"Expected 11 columns; received 14."}]}
+            """);
+        HttpServer stub = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        stub.createContext("/vcloud/v1/stores/test-store/events/" + id, exchange -> {
+            byte[] body = ("{\"correlationId\":\"" + id + "\",\"status\":\"SUCCESS\",\"records\":" + records.get() + "}").getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(200, body.length);
+            exchange.getResponseBody().write(body);
+            exchange.close();
+        });
+        stub.start();
+        try {
+            String base = "http://127.0.0.1:" + stub.getAddress().getPort();
+            var service = new VusionImportStatusService(new VusionProperties("test-key", "application/octet-stream", "127.0.0.1", 3, true), new ObjectMapper());
+            String url = base + "/vcloud/v1/stores/test-store/items/files/menu.csv";
+            String receipt = "{\"correlationId\":\"" + id + "\"}";
+            var failed = service.check(url,receipt);
+            assertEquals("Failure",failed.outcome());
+            assertTrue(failed.complete());
+            assertEquals(0,failed.valid());
+            assertEquals(1,failed.invalid());
+            assertEquals("Expected 11 columns; received 14.",failed.rejections().getFirst().reason());
+            assertEquals(1,failed.rejections().getFirst().line());
+            assertEquals("2025-01-01T10:00:01Z",failed.finishedAt());
+            records.set("{\"status\":\"IN_PROGRESS\",\"count\":2}");
+            assertEquals("Processing",service.check(url,receipt).outcome());
+            records.set("{\"status\":\"FINISHED\",\"count\":2,\"valid\":1,\"invalid\":1}");
+            assertEquals("Partial success",service.check(url,receipt).outcome());
+            records.set("{\"status\":\"FINISHED\",\"count\":2,\"valid\":2,\"invalid\":0}");
+            assertEquals("Success",service.check(url,receipt).outcome());
+        } finally { stub.stop(0); }
+    }
 }

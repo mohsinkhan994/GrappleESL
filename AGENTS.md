@@ -30,7 +30,7 @@ CSV upload and third-party integration are working. Current priority is company 
 - Store endpoint pattern: https://api-eu.vusion.io/vcloud/v1/stores/<store-id>/items/files/<filename>.csv. Actual customer URLs and CSV data belong in private local configuration.
 - Header: Ocp-Apim-Subscription-Key. The shared key belongs in server-side configuration, never frontend code, source, logs or this file.
 - Method: POST. Postman uses a raw binary CSV body. The backend sends the exact uploaded bytes with configurable Content-Type application/octet-stream.
-- HTTP 200 returns a correlationId. Verify asynchronous processing with GET /vcloud/v1/stores/<store-id>/events/<correlationId>, including record counts and item modifications.
+- HTTP 200 returns a correlationId. Automatically verify asynchronous processing with GET /vcloud/v1/stores/<store-id>/events/<correlationId>; persist record status, counts, timing and rejection reasons. Record-level processing failure takes precedence over event-level success. Activity logs and dashboard show the verified processing outcome alongside the original HTTP receipt. Retry only read-only status checks, and stop scheduled checks when terminal or exhausted.
 - Runtime sends actual POST requests to store-specific Vusion URLs. Automated gateway tests use a local HTTP stub without contacting the vendor.
 - Persist an audit attempt before contacting the vendor. Only merge product data on an accepted response. Record HTTP status and response body. Transport timeouts/ambiguous results are unknown and must not be automatically retried.
 - The vendor's partial-update/full-replacement behavior and device-level confirmation are still unverified. Local catalogue merges supplied fields by item code and preserves absent fields.

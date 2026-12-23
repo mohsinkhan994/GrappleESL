@@ -11,6 +11,7 @@ import { ProductEditDialog } from "@/features/products/ProductEditDialog";
 import { CsvUpload } from "@/features/uploads/CsvUpload";
 import { ActivityLogs } from "@/features/audit/ActivityLogs";
 import { AuditDetail } from "@/features/audit/AuditDetail";
+import { activityStatus, awaitingProcessing, rejectionReason } from "@/features/audit/auditStatus";
 import { CompanyManagement } from "@/features/admin/CompanyManagement";
 import { CompanyDirectory } from "@/features/admin/CompanyDirectory";
 import { Brand } from "@/components/Brand";
@@ -24,6 +25,7 @@ export default function Portal() {
   const [view,setView]=useState("Overview"),[search,setSearch]=useState(""),[storeFilter,setStoreFilter]=useState("all"),[status,setStatus]=useState("all"),[mobile,setMobile]=useState(false),[targetStore,setTargetStore]=useState("");
   const [file,setFile]=useState<File|null>(null),[preview,setPreview]=useState<ParsedCSV|null>(null),[validation,setValidation]=useState(""),[edit,setEdit]=useState<Product|null>(null),[detail,setDetail]=useState<Audit|null>(null),[notice,setNotice]=useState<Submission>(),[drag,setDrag]=useState(false);
   const inputRef=useRef<HTMLInputElement>(null);
+  const logRequestSequence=useRef(0);
   const [theme,setTheme]=useState<Theme>(()=>localStorage.getItem("grapple-theme")==="light"?"light":"dark");
   const [collapsed,setCollapsed]=useState(()=>localStorage.getItem("grapple-sidebar")==="collapsed");
   useEffect(()=>{document.documentElement.classList.toggle("dark",theme==="dark");localStorage.setItem("grapple-theme",theme);},[theme]);
@@ -34,6 +36,7 @@ export default function Portal() {
 
   async function refresh() {
     const snapshot=await api<Snapshot>("/api/workspace");
+    logRequestSequence.current++;
     setData(snapshot);
     const eligible=snapshot.stores.filter(store=>snapshot.companies.some(company=>company.id===store.companyId&&company.active));
     setTargetStore(previous=>eligible.some(store=>store.id===previous)?previous:eligible[0]?.id||"");
@@ -43,6 +46,26 @@ export default function Portal() {
     setError(error instanceof Error?error.message:"Request failed");
   }
   useEffect(()=>{refresh().catch(error=>{if(!(error instanceof ApiError&&error.status===401))report(error);}).finally(()=>setLoading(false));},[]);
+  async function refreshLogs(signal?:AbortSignal, showErrors=true) {
+    const request=++logRequestSequence.current;
+    try {
+      const logs=await api<Audit[]>("/api/audit",{signal});
+      if(!signal?.aborted&&request===logRequestSequence.current) {
+        setData(current=>current.persona?.id===p?.id?{...current,logs}:current);
+      }
+    } catch (error) {
+      if(!signal?.aborted&&request===logRequestSequence.current&&(showErrors||error instanceof ApiError&&error.status===401)) report(error);
+    }
+  }
+  const hasPending=data.logs.some(awaitingProcessing);
+  useEffect(()=>{
+    if(!p||(!["Overview","Activity logs"].includes(view)&&!notice)) return;
+    const controller=new AbortController();
+    const poll=()=>{void refreshLogs(controller.signal,false);};
+    poll();
+    const timer=window.setInterval(poll,hasPending?4000:15000);
+    return ()=>{controller.abort();window.clearInterval(timer);};
+  },[p?.id,view,hasPending,notice?.id]);
   function navigate(next:string){setView(next);setSearch("");setStatus("all");setStoreFilter("all");setMobile(false);setError("");}
   function clearFile(){setFile(null);setPreview(null);setValidation("");}
   async function login(email:string,password:string){
@@ -88,7 +111,11 @@ export default function Portal() {
     setBusy(true);setError("");
     try{await api(path,{method,body:JSON.stringify(body)});await refresh();return true;}catch(error){report(error);return false;}finally{setBusy(false);}
   }
-  const filteredLogs=data.logs.filter(log=>(status==="all"||log.status===status)&&(storeFilter==="all"||log.store===storeFilter)&&[log.filename,log.actor,log.customer,log.store??"",log.source].some(value=>value.toLowerCase().includes(search.toLowerCase())));
+  const filteredLogs=data.logs.filter(log=>(status==="all"||activityStatus(log)===status)&&(storeFilter==="all"||log.store===storeFilter)&&[log.filename,log.actor,log.customer,log.store??"",log.source,rejectionReason(log)].some(value=>value.toLowerCase().includes(search.toLowerCase())));
+  const currentDetail=detail?data.logs.find(log=>log.id===detail.id)??detail:null;
+  const noticeLog=notice?data.logs.find(log=>log.id===notice.id):undefined;
+  const noticeStatus=noticeLog?activityStatus(noticeLog):notice?.status;
+  const noticePending=["Accepted","Processing","Pending","Unknown","Status unavailable"].includes(noticeStatus??"");
   const filteredProducts=data.products.filter(product=>(storeFilter==="all"||product.store===storeFilter)&&[product.code,product.store,...Object.values(product.data)].some(value=>value.toLowerCase().includes(search.toLowerCase())));
   if(loading)return <div className="loading"><Monitor size={34}/> Loading GrappleESL…</div>;
   if(!p)return <LoginForm error={error} busy={busy} login={login} theme={theme} toggleTheme={toggleTheme}/>;
@@ -101,16 +128,16 @@ export default function Portal() {
     <div className="main"><header><div className="breadcrumb"><Button className="mobile-menu iconbtn" aria-label="Open menu" onClick={()=>setMobile(true)}><Menu/></Button><span>Workspace</span><ChevronRight size={15}/><strong>{view}</strong></div><div className="header-account"><span className="header-mode"><span/> Live API</span><ThemeButton theme={theme} toggle={toggleTheme}/><div className="profile"><span className="avatar">{p.initials}</span><span><strong>{p.name}</strong><small>{admin?"Administrator":"Store operator"}</small></span></div><Button variant="outline" className="secondary logout-button" onClick={logout} disabled={busy}><LogOut size={17}/> Log out</Button></div></header>
       <main>
         {error&&<div className="error"><CircleAlert size={18}/>{error}<Button variant="ghost" size="icon" className="iconbtn" onClick={()=>setError("")}><X size={17}/></Button></div>}
-        {notice&&<div className={"notice "+(notice.status==="Accepted"?"success":"failure")}>{notice.status==="Accepted"?<CheckCircle2 size={23}/>:<CircleAlert size={23}/>}<div><strong>{notice.status==="Accepted"?"Submission received by Vusion":notice.status}</strong><p>{notice.message}{notice.status==="Accepted"&&". Check the Vusion processing result in Activity logs."}</p><Button variant="link" className="textbtn" onClick={()=>{navigate("Activity logs");setNotice(undefined);}}>View activity log</Button></div><Button variant="ghost" size="icon" className="iconbtn" onClick={()=>setNotice(undefined)}><X size={19}/></Button></div>}
+        {notice&&<div className={"notice "+(noticeStatus==="Success"?"success":noticePending?"pending":"failure")}>{noticeStatus==="Success"?<CheckCircle2 size={23}/>:noticePending?<Activity size={23}/>:<CircleAlert size={23}/>}<div><strong>{noticeStatus==="Accepted"||noticeStatus==="Processing"?"Vusion is processing the submission":noticeStatus}</strong><p>{noticeLog&&rejectionReason(noticeLog)||notice.message}{noticeStatus==="Processing"&&". The activity log will update automatically."}{noticeStatus==="Success"&&noticeLog?.processing?.records!=null&&` · ${noticeLog.processing.valid??0} valid, ${noticeLog.processing.invalid??0} invalid lines.`}</p><Button variant="link" className="textbtn" onClick={()=>{navigate("Activity logs");setNotice(undefined);}}>View activity log</Button></div><Button variant="ghost" size="icon" className="iconbtn" onClick={()=>setNotice(undefined)} aria-label="Dismiss"><X size={19}/></Button></div>}
         {view==="Overview"&&<Overview p={p} data={data} admin={admin} navigate={navigate} setDetail={setDetail}/>}
         {view==="Companies"&&admin&&<CompanyManagement data={data} busy={busy} mutate={mutate} error={error}/>}
         {view==="Stores"&&admin&&<CompanyDirectory data={data} busy={busy} mutate={mutate} error={error}/>}
         {view==="Products"&&<ProductCatalogue data={data} filteredProducts={filteredProducts} search={search} setSearch={setSearch} storeFilter={storeFilter} setStoreFilter={setStoreFilter} setTargetStore={setTargetStore} navigate={navigate} setEdit={setEdit}/>}
         {view==="CSV upload"&&<CsvUpload stores={publishableStores} storeId={targetStore} setStoreId={setTargetStore} inputRef={inputRef} drag={drag} setDrag={setDrag} selectFile={selectFile} file={file} validation={validation} preview={preview} clearFile={clearFile} busy={busy} submit={()=>{if(file)submit(file,targetStore);}}/>}
-        {view==="Activity logs"&&<ActivityLogs data={data} filteredLogs={filteredLogs} admin={admin} search={search} setSearch={setSearch} status={status} setStatus={setStatus} customer={storeFilter} setCustomer={setStoreFilter} navigate={navigate} setDetail={setDetail}/>}
+        {view==="Activity logs"&&<ActivityLogs data={data} filteredLogs={filteredLogs} admin={admin} search={search} setSearch={setSearch} status={status} setStatus={setStatus} customer={storeFilter} setCustomer={setStoreFilter} navigate={navigate} setDetail={setDetail} refreshLogs={()=>refreshLogs()}/>}
       </main><footer>GrappleESL <span>Live Vusion integration</span></footer>
     </div>
     {edit&&<ProductEditDialog edit={edit} setEdit={setEdit} busy={busy} configured={Boolean(publishableStores.find(store=>store.id===edit.store)?.apiUrl)} submit={publishProduct}/>}
-    {detail&&<AuditDetail key={detail.id} detail={detail} setDetail={setDetail}/>}
+    {currentDetail&&<AuditDetail key={currentDetail.id} detail={currentDetail} setDetail={setDetail} refreshLogs={()=>refreshLogs()}/>}
   </div>;
 }

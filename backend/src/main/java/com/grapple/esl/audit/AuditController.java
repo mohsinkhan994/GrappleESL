@@ -3,6 +3,7 @@ package com.grapple.esl.audit;
 import com.grapple.esl.auth.AccessService;
 import com.grapple.esl.common.ApiException;
 import com.grapple.esl.integration.VusionImportStatusService;
+import java.util.List;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -15,12 +16,17 @@ import org.springframework.web.bind.annotation.RestController;
 public class AuditController {
     private final AccessService access;
     private final AuditRepository audits;
-    private final VusionImportStatusService statusService;
+    private final VusionStatusMonitor statusMonitor;
 
-    public AuditController(AccessService access, AuditRepository audits, VusionImportStatusService statusService) {
+    public AuditController(AccessService access, AuditRepository audits, VusionStatusMonitor statusMonitor) {
         this.access = access;
         this.audits = audits;
-        this.statusService = statusService;
+        this.statusMonitor = statusMonitor;
+    }
+
+    @GetMapping
+    public List<AuditEntry> list(@AuthenticationPrincipal Jwt jwt) {
+        return audits.findFor(access.user(jwt));
     }
 
     @GetMapping("/{id}/vusion-status")
@@ -31,6 +37,7 @@ public class AuditController {
         if (!"live".equals(log.mode()) || log.store() == null || log.responseBody() == null) {
             throw ApiException.badRequest("This action has no live Vusion import to check.");
         }
-        return statusService.check(access.requireStore(user, log.store()), log.responseBody());
+        access.requireStore(user, log.store());
+        return statusMonitor.check(id);
     }
 }
