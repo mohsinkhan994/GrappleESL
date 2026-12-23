@@ -9,7 +9,7 @@ import java.util.Map;
 import org.springframework.http.*;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
@@ -17,12 +17,11 @@ import org.springframework.web.bind.annotation.*;
 public class AuthController {
     public record LoginRequest(@NotBlank @Email @Size(max=254) String email,@NotBlank @Size(max=1024) String password) {}
     private final AuthService auth;
-    private final AccessService access;
     private final RegistrationService registrations;
     private final boolean secureCookies;
-    public AuthController(AuthService auth,AccessService access,RegistrationService registrations,
+    public AuthController(AuthService auth,RegistrationService registrations,
         @Value("${grapple.auth.secure-cookies:false}") boolean secureCookies,@Value("${grapple.auth.public-origin:}") String publicOrigin) {
-        this.auth=auth;this.access=access;this.registrations=registrations;
+        this.auth=auth;this.registrations=registrations;
         this.secureCookies=secureCookies||(!publicOrigin.isBlank()&&"https".equalsIgnoreCase(SecurityConfig.origin(publicOrigin).getScheme()));
     }
     @PostMapping("/register") public ResponseEntity<Map<String,String>> register(@Valid @RequestBody RegistrationService.Request request) {
@@ -35,8 +34,8 @@ public class AuthController {
             .header(HttpHeaders.CACHE_CONTROL,"no-store").body(Map.of("status","authenticated"));
     }
     @GetMapping("/session") public ResponseEntity<Void> session() { return ResponseEntity.noContent().build(); }
-    @PostMapping("/logout") public ResponseEntity<Void> logout(@AuthenticationPrincipal Jwt jwt,HttpServletRequest http) {
-        auth.logout(access.user(jwt),jwt);
+    @PostMapping("/logout") public ResponseEntity<Void> logout(@AuthenticationPrincipal UserAccount user,JwtAuthenticationToken authentication,HttpServletRequest http) {
+        auth.logout(user,authentication.getToken());
         return ResponseEntity.noContent().header(HttpHeaders.SET_COOKIE,cookie("",0,http).toString()).build();
     }
     private ResponseCookie cookie(String token,int seconds,HttpServletRequest request) {

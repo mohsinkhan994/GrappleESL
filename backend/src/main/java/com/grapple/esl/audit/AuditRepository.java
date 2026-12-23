@@ -1,6 +1,7 @@
 package com.grapple.esl.audit;
 
 import com.grapple.esl.auth.UserAccount;
+import com.grapple.esl.common.PageResult;
 import com.grapple.esl.integration.IntegrationResult;
 import com.grapple.esl.integration.VusionImportStatusService.ImportStatus;
 import com.grapple.esl.product.CsvParser.Row;
@@ -10,6 +11,11 @@ import java.sql.SQLException;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.ArrayList;
+import java.util.Map;
+import java.util.HashMap;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.Optional;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
@@ -91,15 +97,82 @@ public class AuditRepository {
         return new AuditEntry(rs.getString("id"),rs.getString("company_id"),rs.getString("store_id"),rs.getString("customer"),rs.getString("actor"),rs.getString("actual_user"),rs.getString("filename"),rs.getInt("product_count"),rs.getString("status"),rs.getString("created"),rs.getString("response"),rs.getString("source"),rs.getObject("http_status",Integer.class),rs.getString("response_body"),rs.getString("mode"),
             rs.getString("processing_status"),result==null?null:json.readValue(result,ImportStatus.class),checked==null?null:checked.toString(),rs.getString("processing_check_error"),rs.getString("catalogue_status"),rs.getString("catalogue_note"));
     }
-    public Optional<AuditEntry> find(String id) {
-        return jdbc.query("SELECT * FROM audit_logs WHERE id=?",this::map,id).stream().findFirst();
+    private static final String COLUMNS="id,company_id,store_id,customer,actor,actual_user,filename,product_count,status,created,response,source,http_status,response_body,mode,processing_status,processing_result,processing_checked_at,processing_check_error,catalogue_status,catalogue_note";
+    private static final String ACTIVITY=" FROM audit_logs WHERE source IN ('CSV upload','Product create','Product edit')";
+    private static final String ORDER=" ORDER BY created DESC,id DESC";
+    private static final String EFFECTIVE_STATUS="COALESCE(processing_status,CASE WHEN mode='live' AND status='Accepted' THEN 'Status unavailable' ELSE status END)";
+    private static final String PENDING="(catalogue_status='pending' OR "+EFFECTIVE_STATUS+"='Processing' OR status='Pending')";
+    private static final String OPEN="(catalogue_status IN ('pending','review') OR status='Pending' OR processing_status='Processing')";
+    private record Scope(String where,List<Object> args) {}
+
+    private Scope scope(UserAccount user,String store,String status,String search) {
+        StringBuilder where=new StringBuilder(ACTIVITY);
+        List<Object> args=new ArrayList<>();
+        if(!user.admin()) {
+            where.append(" AND company_id=?");args.add(user.companyId());
+            if(user.storeId()!=null) {where.append(" AND store_id=?");args.add(user.storeId());}
+        }
+        if(!"all".equals(store)) {where.append(" AND store_id=?");args.add(store);}
+        if(!"all".equals(status)) {where.append(" AND ").append(EFFECTIVE_STATUS).append("=?");args.add(status);}
+        if(!search.isEmpty()) {
+            where.append(" ").append("""
+                AND EXISTS (SELECT 1 FROM unnest(ARRAY[filename,actor,customer,store_id,source,
+                    CASE WHEN (CASE WHEN jsonb_typeof(processing_result::jsonb->'rejections')='array' THEN jsonb_array_length(processing_result::jsonb->'rejections') ELSE 0 END)>0 THEN
+                        (SELECT string_agg(CASE WHEN r->>'line' IS NULL THEN '' ELSE 'Line '||(r->>'line')||': ' END || (r->>'reason'),E'\\n')
+                         FROM jsonb_array_elements(processing_result::jsonb->'rejections') r)
+                    WHEN COALESCE((processing_result::jsonb->>'invalid')::int,0)>0 THEN 'Vusion reported invalid lines without a detailed reason.'
+                """).append(" WHEN ").append(EFFECTIVE_STATUS).append("='Failure' THEN 'Vusion reported a processing failure.'")
+                .append(" WHEN status IN ('Rejected','Validation failed','Failed') THEN response ELSE '' END]) AS value WHERE strpos(lower(value COLLATE grapple_natural),lower(? COLLATE grapple_natural))>0)");
+            args.add(search);
+        }
+        return new Scope(where.toString(),args);
     }
-    public List<AuditEntry> findFor(UserAccount user) {
-        String sql="SELECT * FROM audit_logs WHERE source IN ('CSV upload','Product create','Product edit')";
-        String sort=" ORDER BY created DESC,id DESC";
-        if(user.admin()) return jdbc.query(sql+sort,this::map);
-        if(user.storeId()!=null) return jdbc.query(sql+" AND company_id=? AND store_id=?"+sort,this::map,user.companyId(),user.storeId());
-        return jdbc.query(sql+" AND company_id=?"+sort,this::map,user.companyId());
+    public Optional<AuditEntry> find(String id) {
+        return jdbc.query("SELECT "+COLUMNS+" FROM audit_logs WHERE id=?",this::map,id).stream().findFirst();
+    }
+    public Optional<AuditEntry> findFor(UserAccount user,String id) {
+        Scope scope=scope(user,"all","all","");scope.args().add(id);
+        return jdbc.query("SELECT "+COLUMNS+scope.where()+" AND id=?",this::map,scope.args().toArray()).stream().findFirst();
+    }
+    public List<AuditEntry> findFor(UserAccount user) {return findFor(user,"all","all","");}
+    public List<AuditEntry> findFor(UserAccount user,String store,String status,String search) {
+        Scope scope=scope(user,store,status,search);
+        return jdbc.query("SELECT "+COLUMNS+scope.where()+ORDER,this::map,scope.args().toArray());
+    }
+    public PageResult<AuditEntry> page(UserAccount user,String store,String status,String search,int page,int size) {
+        long offset=PageResult.offset(page,size);
+        Scope scope=scope(user,store,status,search);
+        long total=jdbc.queryForObject("SELECT count(*)"+scope.where(),Long.class,scope.args().toArray());
+        if(offset>=total) return new PageResult<>(List.of(),total,page,size);
+        scope.args().add(size);scope.args().add(offset);
+        return new PageResult<>(jdbc.query("SELECT "+COLUMNS+scope.where()+ORDER+" LIMIT ? OFFSET ?",this::map,scope.args().toArray()),total,page,size);
+    }
+    public record OpenSubmission(String id,String store,String status,String processingStatus,String catalogueStatus) {}
+    public record Monitor(long catalogueRevision,List<OpenSubmission> open,AuditEntry notice,AuditEntry detail) {}
+    public Monitor monitor(UserAccount user,String noticeId,String detailId) {
+        Scope scope=scope(user,"all","all","");
+        List<OpenSubmission> open=jdbc.query("SELECT id,store_id,status,processing_status,catalogue_status"+scope.where()+" AND "+OPEN,
+            (rs,row)->new OpenSubmission(rs.getString(1),rs.getString(2),rs.getString(3),rs.getString(4),rs.getString(5)),scope.args().toArray());
+        long revision=jdbc.queryForObject("SELECT count(*)"+scope.where()+" AND catalogue_status='applied'",Long.class,scope.args().toArray());
+        AuditEntry notice=noticeId==null?null:findFor(user,noticeId).orElse(null);
+        AuditEntry detail=detailId==null?null:detailId.equals(noticeId)?notice:findFor(user,detailId).orElse(null);
+        return new Monitor(revision,open,notice,detail);
+    }
+    public record Totals(long submissions,long successful,long pending,long failures) {}
+    public record DayCount(LocalDate date,long count) {}
+    public record Overview(Totals totals,List<DayCount> days,List<AuditEntry> recent) {}
+    public Overview overview(UserAccount user,ZoneId zone) {
+        Scope scope=scope(user,"all","all","");
+        Totals totals=jdbc.queryForObject("SELECT count(*),count(*) FILTER(WHERE "+EFFECTIVE_STATUS+"='Success'),count(*) FILTER(WHERE "+PENDING+")"+scope.where()+" AND mode='live'",
+            (rs,row)->new Totals(rs.getLong(1),rs.getLong(2),rs.getLong(3),Math.max(0,rs.getLong(1)-rs.getLong(2)-rs.getLong(3))),scope.args().toArray());
+        LocalDate today=LocalDate.now(zone), start=today.minusDays(6), end=today.plusDays(1);
+        List<Object> dates=new ArrayList<>();dates.add(zone.getId());dates.addAll(scope.args());dates.add(start.minusDays(1).toString());dates.add(end.plusDays(1).toString());
+        Map<LocalDate,Long> counts=new HashMap<>();
+        jdbc.query("SELECT timezone(?,created::timestamptz)::date AS day,count(*)"+scope.where()+" AND mode='live' AND created>=? AND created<? GROUP BY day",
+            rs->{counts.put(rs.getObject(1,LocalDate.class),rs.getLong(2));},dates.toArray());
+        List<DayCount> days=start.datesUntil(end).map(day->new DayCount(day,counts.getOrDefault(day,0L))).toList();
+        List<AuditEntry> recent=jdbc.query("SELECT "+COLUMNS+scope.where()+ORDER+" LIMIT 5",this::map,scope.args().toArray());
+        return new Overview(totals,days,recent);
     }
 
     private static final String STATUS_TARGET = """

@@ -1,7 +1,6 @@
 package com.grapple.esl.auth;
 
 import com.nimbusds.jose.jwk.source.ImmutableSecret;
-import com.grapple.esl.company.CompanyRepository;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.*;
@@ -29,6 +28,7 @@ import org.springframework.security.oauth2.core.*;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.*;
 import org.springframework.security.oauth2.server.resource.web.DefaultBearerTokenResolver;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.web.filter.OncePerRequestFilter;
 
@@ -59,22 +59,14 @@ public class SecurityConfig {
 
     @Bean JwtEncoder jwtEncoder(SecretKey key) { return new NimbusJwtEncoder(new ImmutableSecret<>(key)); }
 
-    @Bean JwtDecoder jwtDecoder(SecretKey key,UserRepository users,CompanyRepository companies) {
+    @Bean JwtDecoder jwtDecoder(SecretKey key) {
         NimbusJwtDecoder decoder=NimbusJwtDecoder.withSecretKey(key).macAlgorithm(MacAlgorithm.HS256).build();
         var audience=new JwtClaimValidator<List<String>>("aud", values->values!=null&&values.contains(AUDIENCE));
         decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(JwtValidators.createDefaultWithIssuer(ISSUER),audience));
-        return token->{
-            Jwt jwt=decoder.decode(token);
-            if(jwt.getId()==null||jwt.getSubject()==null||jwt.getExpiresAt()==null||
-                !users.sessionActive(jwt.getId(),jwt.getSubject(),System.currentTimeMillis()/1000)||
-                users.find(jwt.getSubject()).filter(user->!user.disabled() && (user.admin() || companies.isActive(user.companyId()))).isEmpty()) {
-                throw new BadJwtException("Session expired or revoked");
-            }
-            return jwt;
-        };
+        return decoder;
     }
 
-    @Bean SecurityFilterChain security(HttpSecurity http,@Value("${grapple.auth.public-origin:}") String publicOrigin) throws Exception {
+    @Bean SecurityFilterChain security(HttpSecurity http,AccessService access,@Value("${grapple.auth.public-origin:}") String publicOrigin) throws Exception {
         DefaultBearerTokenResolver headerResolver=new DefaultBearerTokenResolver();
         http.csrf(csrf->csrf.disable())
             .sessionManagement(session->session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
@@ -90,7 +82,7 @@ public class SecurityConfig {
                     if(cookie.getName().equals(COOKIE)) return cookie.getValue();
                 }
                 return null;
-            }).jwt(org.springframework.security.config.Customizer.withDefaults()))
+            }).jwt(jwt->jwt.jwtAuthenticationConverter(token->new JwtAuthenticationToken(token,access.authenticate(token),List.of()))))
             .exceptionHandling(errors->errors.authenticationEntryPoint((request,response,exception)->{
                 response.setStatus(401);response.setContentType("application/json");response.getWriter().write("{\"error\":\"Please sign in again.\"}");
             }).accessDeniedHandler((request,response,exception)->{
@@ -132,8 +124,8 @@ public class SecurityConfig {
     static final class SessionIdentityFilter extends OncePerRequestFilter {
         @Override protected void doFilterInternal(HttpServletRequest request,HttpServletResponse response,FilterChain chain) throws ServletException, IOException {
             var authentication=SecurityContextHolder.getContext().getAuthentication();
-            if(authentication!=null && authentication.getPrincipal() instanceof Jwt jwt) {
-                String session=jwt.getId();
+            if(authentication instanceof JwtAuthenticationToken token) {
+                String session=token.getToken().getId();
                 String expected=request.getHeader(SESSION_HEADER);
                 response.setHeader(SESSION_HEADER,session);
                 response.setHeader("Cache-Control","no-store");

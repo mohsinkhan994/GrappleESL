@@ -18,6 +18,13 @@ public class CsvParser {
     public static final String CODE="Iten Code";
     public static final List<String> TEMPLATE=List.of(CODE,"Dish Name","Allergens","Price","Dairy","Gluten","Fish","Egg","Gluten Free","Halal","Spice Level");
     public record Row(String code, Map<String,String> fields) {}
+    public record Preview(List<String> headers,List<List<String>> rows,int count) {}
+
+    public Preview preview(byte[] bytes) {
+        List<Row> rows=parse(bytes);
+        List<String> headers=List.copyOf(rows.getFirst().fields().keySet());
+        return new Preview(headers,rows.stream().limit(10).map(row->headers.stream().map(row.fields()::get).toList()).toList(),rows.size());
+    }
 
     public List<Row> parse(byte[] bytes) {
         if (bytes.length==0 || bytes.length>2_000_000) throw ApiException.badRequest("CSV is empty or exceeds 2 MB.");

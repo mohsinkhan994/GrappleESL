@@ -18,6 +18,7 @@ public class StoreRepository {
         return new Store(rs.getString("id"), rs.getString("company_id"), rs.getString("company"), rs.getString("name"), rs.getString("api_url"), rs.getString("created"));
     }
     public List<Store> findAll() { return jdbc.query(SELECT + " ORDER BY c.name,s.name", this::map); }
+    public List<Store> findForCompany(String companyId) { return jdbc.query(SELECT + " WHERE s.company_id=? ORDER BY s.name",this::map,companyId); }
     public Optional<Store> find(String id) { return jdbc.query(SELECT + " WHERE s.id=?", this::map, id).stream().findFirst(); }
     public Optional<Store> findForUpdate(String id) { return jdbc.query(SELECT + " WHERE s.id=? FOR UPDATE OF s", this::map, id).stream().findFirst(); }
     public boolean existsForCompany(String companyId) {

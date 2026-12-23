@@ -18,7 +18,7 @@
 
 ## Current priority
 
-CSV upload and third-party integration are working. Current priority is company management, followed by store and user management. Preserve the existing dynamic product management and JWT access controls. Reset the frontend workspace on logout, session expiry and session changes. Bind browser requests to their current session, throttle public authentication requests, and use secure cookies for HTTPS deployments. Spreadsheet exports neutralize formula-like cells; Vusion uploads retain their original bytes.
+CSV upload and third-party integration are working. Current priority is company management, followed by store and user management. Preserve the existing dynamic product management and JWT access controls. Reset the frontend workspace on logout, session expiry and session changes. Bind browser requests to their current session, throttle public authentication requests, and use secure cookies for HTTPS deployments. Spreadsheet exports neutralize formula-like cells; Vusion uploads retain their original bytes. Use bounded server-side catalogue and audit pages, dashboard aggregates, scoped status monitoring, and batched catalogue writes. Explicit exports retain the full selected data. CSV preview and publishing share the backend parser; preview is read-only and records no product activity. Authenticate the current account once per request and pass it to controllers for scoped authorization.
 
 ## Company registration
 

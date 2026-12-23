@@ -127,7 +127,7 @@ public class VusionStatusMonitor {
     private void applyRows(AuditEntry entry) {
         var rows=audits.pendingRows(entry.id());
         if (rows.isEmpty()||rows.size()!=entry.count()) throw ApiException.badRequest("Saved product rows are incomplete. Reconcile this submission manually.");
-        rows.forEach(row->products.merge(entry.store(),row));
+        products.mergeAll(entry.store(),rows);
     }
 
     public void reconcile(UserAccount actor, AuditEntry logEntry, boolean confirmed, String note) {

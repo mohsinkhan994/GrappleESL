@@ -1,15 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { spreadsheetCsv,parseCSV } from "../src/shared/csv.ts";
+import { spreadsheetCsv } from "../src/shared/csv.ts";
 import { api,resetApiSession,sessionChangeEvent } from "../src/shared/api.ts";
 
 test("spreadsheet export protects headers and every dangerous field",()=>{
   const values=["=1+1","+123","-5","@SUM(A1)","  =1", "\t=2", "\r=3","＝1",'safe, "quoted"',"001"];
   const output=spreadsheetCsv(["=header",...values.slice(1).map((_,i)=>`Column ${i}`)],[values]);
-  const [headers,row]=parseCSV(output);
-  assert.equal(headers[0],"\t'=header");
-  for(let i=0;i<8;i++) assert.equal(row[i],"\t'"+values[i]);
-  assert.deepEqual(row.slice(8),values.slice(8));
+  const expectedHeader=["\"\t'=header\"",...values.slice(1).map((_,i)=>`"Column ${i}"`)].join(",");
+  const expectedRow="\"\t'=1+1\",\"\t'+123\",\"\t'-5\",\"\t'@SUM(A1)\",\"\t'  =1\",\"\t'\t=2\",\"\t'\r=3\",\"\t'＝1\",\"safe, \"\"quoted\"\"\",\"001\"";
+  assert.equal(output,expectedHeader+"\r\n"+expectedRow+"\r\n");
 });
 
 test("stale sessions and mismatched responses cannot return another account's data",async()=>{

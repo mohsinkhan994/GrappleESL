@@ -34,7 +34,7 @@ GrappleESL/
 │   └── src/test/                     Java tests
 ├── frontend/
 │   ├── src/features/                 React feature modules
-│   ├── src/shared/                   API client and CSV preview
+│   ├── src/shared/                   API client and CSV export helpers
 │   └── public/                       Synthetic sample and extended sample CSV
 └── scripts/migrate-legacy.py          One-time migration from the old local demo
 ```
@@ -136,7 +136,12 @@ The adapter forwards the uploaded file as a raw byte body, preserving the origin
 - POST /api/auth/login
 - POST /api/auth/logout
 - POST /api/audit/{id}/reconcile — record manual verification or release an uncertain product submission.
-- GET /api/workspace
+- GET /api/workspace?compact=true — account, companies and stores without full catalogue or history (the original `/api/workspace` response remains compatible).
+- GET /api/workspace/overview?zone=Asia/Qatar — dashboard totals, seven-day activity and recent logs.
+- GET /api/products/page and /api/products/metadata — store-scoped product search, sorting, pagination and dynamic columns.
+- GET /api/products/export?store=... — full selected catalogue for explicit export.
+- GET /api/audit/page and /api/audit/monitor — paginated, filtered audit records and lightweight submission monitoring. The original `/api/audit` supports optional filters for full exports.
+- GET /api/audit/{id} — scoped audit record.
 - POST /api/companies — register a company with Qatar commercial registration details.
 - PUT /api/companies/{id} — update registration and contact details.
 - PATCH /api/companies/{id}/status — activate or deactivate company access.
@@ -144,9 +149,10 @@ The adapter forwards the uploaded file as a raw byte body, preserving the origin
 - PUT /api/stores/{storeId}
 - POST /api/stores/{storeId}/products — create product from dynamic fields.
 - PUT /api/stores/{storeId}/products/{itemCode} — update product fields.
+- POST /api/products/preview — validates a multipart CSV using the same parser as publishing, returning the first ten rows, dynamic headers and total count.
 - POST /api/stores/{storeId}/products/import — multipart CSV. The Java service forwards raw bytes to Vusion. Individual product forms are converted into CSV by the backend.
 
-JWT sessions use an HttpOnly, SameSite cookie. Public login and registration have bounded per-address and application-wide request limits plus a concurrency limit. The browser binds requests to the authenticated session and resets its workspace when the session changes or expires. The backend verifies the token and checks current database permissions on each request. Customer accounts are scoped to their company and optional assigned store; the seeded central administrator manages all companies. Because the client's existing authentication system is not yet confirmed, external identity integration remains a later phase.
+JWT sessions use an HttpOnly, SameSite cookie. Public login and registration have bounded per-address and application-wide request limits plus a concurrency limit. The browser binds requests to the authenticated session and resets its workspace when the session changes or expires. The backend verifies the token and loads the current authenticated account once per request. Controllers use that account and enforce the existing store and company access checks. Customer accounts are scoped to their company and optional assigned store; the seeded central administrator manages all companies. Because the client's existing authentication system is not yet confirmed, external identity integration remains a later phase.
 
 ## Database and production direction
 
@@ -160,6 +166,8 @@ npm --prefix frontend run build
 npm --prefix frontend test
 ```
 
-The opt-in PostgreSQL submission test runs against a separate test database using `GRAPPLE_ESL_TEST_DB_URL`, `GRAPPLE_ESL_TEST_DB_USER` and `GRAPPLE_ESL_TEST_DB_PASSWORD` and an isolated schema. The Vusion adapter tests use an HTTP stub on loopback to verify the POST method, exact CSV bytes, subscription-key header, store-specific URLs and response capture. No test uploads reach VusionCloud.
+The normal UI loads 50 products or audit records per page (API pages are capped at 200). Search and sort are applied across the selected dataset, while dynamic columns cover all products in that scope. Product batches load existing product records together and perform batched upserts within the existing verified-submission transaction. Natural numeric sorting uses PostgreSQL ICU collation, supported by the Compose PostgreSQL 17 image. Explicit CSV exports retrieve the complete selected or filtered data; ordinary navigation and polling do not retrieve the full history.
+
+The opt-in PostgreSQL submission, security and catalogue tests run against a separate test database using `GRAPPLE_ESL_TEST_DB_URL`, `GRAPPLE_ESL_TEST_DB_USER` and `GRAPPLE_ESL_TEST_DB_PASSWORD` and an isolated schema. The Vusion adapter tests use an HTTP stub on loopback to verify the POST method, exact CSV bytes, subscription-key header, store-specific URLs and response capture. No test uploads reach VusionCloud.
 
 The committed CSV fixtures are synthetic. Client-provided CSV files, actual store URLs and original client-specific requirements are kept in the ignored backend/.local directory when available.

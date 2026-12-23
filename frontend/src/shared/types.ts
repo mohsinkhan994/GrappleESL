@@ -29,4 +29,12 @@ export type Audit = {
 };
 export type Product = { store: string; code: string; data: ProductFields; updated: string };
 export type Submission = { id: string; status: string; message: string; httpStatus: number | null; responseBody: string | null; mode: string };
-export type Snapshot = { persona: Persona | null; companies: Company[]; stores: Store[]; products: Product[]; logs: Audit[]; mode: string };
+export type Snapshot = { persona: Persona | null; companies: Company[]; stores: Store[]; mode: string };
+
+export type PageResult<T> = {items:T[];total:number;page:number;size:number};
+export type CatalogueMetadata = {total:number;columns:string[]};
+export type OpenSubmission = {id:string;store:string|null;status:string;processingStatus:string|null;catalogueStatus:Audit["catalogueStatus"]};
+export type AuditMonitor = {catalogueRevision:number;open:OpenSubmission[];notice:Audit|null;detail:Audit|null};
+export type OverviewSummary = {totalProducts:number;totals:{submissions:number;successful:number;pending:number;failures:number};days:{date:string;count:number}[];recent:Audit[]};
+
+export type CsvPreview = { headers:string[]; rows:string[][]; count:number };

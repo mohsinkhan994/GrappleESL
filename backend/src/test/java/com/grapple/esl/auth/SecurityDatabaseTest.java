@@ -10,6 +10,9 @@ import com.grapple.esl.integration.VusionProperties;
 import com.grapple.esl.store.*;
 import jakarta.validation.Validation;
 import java.util.UUID;
+import java.time.Instant;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.InvalidBearerTokenException;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.flywaydb.core.Flyway;
@@ -56,6 +59,18 @@ class SecurityDatabaseTest {
             var fresh=users.findByEmail("applicant@example.test").orElseThrow();assertNotEquals("old",fresh.id());assertEquals("new-password",fresh.passwordHash());
             assertFalse(companies.isActive(fresh.companyId()));
             tx.executeWithoutResult(status->registrations.review(admin,fresh.companyId(),"approved"));assertTrue(companies.isActive(fresh.companyId()));
+            Instant expires=Instant.now().plusSeconds(120);
+            var jwt=Jwt.withTokenValue("test-token").header("alg","HS256").subject(fresh.id()).jti("session-test")
+                .expiresAt(expires).claim("role","admin").build();
+            assertThrows(InvalidBearerTokenException.class,()->access.authenticate(jwt));
+            users.createSession("session-test",fresh.id(),expires.getEpochSecond());
+            var authenticated=access.authenticate(jwt);
+            assertEquals("company_admin",authenticated.role());assertNull(authenticated.passwordHash());
+            users.setDisabled(fresh.id(),true);
+            assertThrows(InvalidBearerTokenException.class,()->access.authenticate(jwt));
+            users.setDisabled(fresh.id(),false);
+            users.revoke("session-test",fresh.id());
+            assertThrows(InvalidBearerTokenException.class,()->access.authenticate(jwt));
             String first=profiles.create(admin,company("Second Company","CR222")).id();
             String second=profiles.create(admin,company("Third Company","CR333")).id();
             String base="https://api-eu.vusion.io/vcloud/v1/stores/";
