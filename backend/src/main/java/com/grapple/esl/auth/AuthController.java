@@ -1,6 +1,7 @@
 package com.grapple.esl.auth;
 
 import jakarta.servlet.http.HttpServletRequest;
+import com.grapple.esl.company.RegistrationService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import java.time.Duration;
@@ -16,7 +17,12 @@ public class AuthController {
     public record LoginRequest(@NotBlank @Email @Size(max=254) String email,@NotBlank @Size(max=1024) String password) {}
     private final AuthService auth;
     private final AccessService access;
-    public AuthController(AuthService auth,AccessService access) { this.auth=auth;this.access=access; }
+    private final RegistrationService registrations;
+    public AuthController(AuthService auth,AccessService access,RegistrationService registrations) { this.auth=auth;this.access=access;this.registrations=registrations; }
+    @PostMapping("/register") public ResponseEntity<Map<String,String>> register(@Valid @RequestBody RegistrationService.Request request) {
+        registrations.register(request);
+        return ResponseEntity.status(HttpStatus.CREATED).body(Map.of("status","pending"));
+    }
     @PostMapping("/login") public ResponseEntity<Map<String,String>> login(@Valid @RequestBody LoginRequest request,HttpServletRequest http) {
         AuthService.Login login=auth.login(request.email(),request.password());
         return ResponseEntity.ok().header(HttpHeaders.SET_COOKIE,cookie(login.token(),3600,http).toString())

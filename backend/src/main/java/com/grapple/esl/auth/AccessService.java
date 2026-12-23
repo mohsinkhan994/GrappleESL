@@ -15,9 +15,15 @@ public class AccessService {
     private final CompanyRepository companies;
     public AccessService(UserRepository users, StoreRepository stores, CompanyRepository companies) { this.users=users; this.stores=stores; this.companies=companies; }
     public UserAccount user(Jwt jwt) {
-        return users.find(jwt.getSubject()).filter(u -> !u.disabled()).orElseThrow(ApiException::forbidden);
+        return users.find(jwt.getSubject()).filter(u -> !u.disabled() && (u.admin() || companies.isActive(u.companyId()))).orElseThrow(ApiException::forbidden);
     }
     public void requireAdmin(UserAccount user) { if (!user.admin()) throw ApiException.forbidden(); }
+    public void requireCompanyManager(UserAccount user, String companyId) {
+        if (!user.admin() && !(user.companyAdmin() && java.util.Objects.equals(user.companyId(), companyId))) throw ApiException.forbidden();
+    }
+    public void requirePublisher(UserAccount user) {
+        if (!user.canPublish()) throw ApiException.forbidden();
+    }
     public boolean canAccess(UserAccount user, Store store) {
         return user.admin() || store.companyId().equals(user.companyId()) && (user.storeId()==null || user.storeId().equals(store.id()));
     }

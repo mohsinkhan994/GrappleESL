@@ -4,6 +4,11 @@ import com.grapple.esl.auth.AccessService;
 import com.grapple.esl.common.ApiException;
 import com.grapple.esl.integration.VusionImportStatusService;
 import java.util.List;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.*;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -27,6 +32,19 @@ public class AuditController {
     @GetMapping
     public List<AuditEntry> list(@AuthenticationPrincipal Jwt jwt) {
         return audits.findFor(access.user(jwt));
+    }
+
+    public record ReconciliationRequest(@NotNull Boolean confirmed,@NotBlank @Size(max=500) String note) {}
+
+    @PostMapping("/{id}/reconcile")
+    public ResponseEntity<Void> reconcile(@AuthenticationPrincipal Jwt jwt,@PathVariable String id,@Valid @RequestBody ReconciliationRequest request) {
+        var user=access.user(jwt);
+        var entry=audits.findFor(user).stream().filter(log->log.id().equals(id)).findFirst()
+            .orElseThrow(()->ApiException.notFound("Audit record not found."));
+        access.requireCompanyManager(user,entry.companyId());
+        access.requireStore(user,entry.store());
+        statusMonitor.reconcile(user,entry,request.confirmed(),request.note());
+        return ResponseEntity.noContent().build();
     }
 
     @GetMapping("/{id}/vusion-status")

@@ -29,9 +29,19 @@ public class AuthService {
         long now=System.currentTimeMillis();
         if(user==null) { passwords.matches(password,dummy);throw unauthorized(); }
         boolean inactiveCompany = !user.admin() && !companies.isActive(user.companyId());
-        if(user.disabled()||inactiveCompany||user.lockedUntil()>now||!passwords.matches(password,user.passwordHash())) {
-            if(!inactiveCompany&&!user.disabled()&&user.lockedUntil()<=now) users.failed(user.id(),now);
+        if(user.lockedUntil()>now || !passwords.matches(password,user.passwordHash())) {
+            if(user.lockedUntil()<=now) users.failed(user.id(),now);
             throw unauthorized();
+        }
+        if(user.disabled()) throw unauthorized();
+        if(inactiveCompany) {
+            String status = companies.find(user.companyId()).map(company -> company.registrationStatus()).orElse("");
+            String message = switch (status) {
+                case "pending" -> "Your company registration is awaiting approval.";
+                case "rejected" -> "Your company registration was rejected. Contact GrappleESL support.";
+                default -> "Your company is suspended. Contact your administrator.";
+            };
+            throw new ApiException(HttpStatus.FORBIDDEN, message);
         }
         users.resetFailures(user.id());
         Instant issued=Instant.now(), expires=issued.plusSeconds(3600);

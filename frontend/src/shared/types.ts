@@ -1,8 +1,11 @@
 import type { ProductFields } from "./csv";
 
-export type Persona = { id: string; name: string; email: string; customer: string; store: string; role: "admin" | "customer"; initials: string };
+export type Persona = { id: string; name: string; email: string; customer: string; store: string; role: Role; initials: string };
+export type Role = "admin" | "company_admin" | "store_manager" | "customer" | "viewer";
+export const roleNames: Record<Role,string> = {admin:"Super Admin", company_admin:"Company Admin", store_manager:"Store Manager", customer:"Store Operator", viewer:"Viewer"};
+export type Member = {id:string; name:string; email:string; role:Role; companyId:string|null; storeId:string|null; disabled:boolean};
 export type Company = {
-  id: string; name: string; created: string; updated: string; active: boolean;
+  id: string; name: string; created: string; updated: string; active: boolean; registrationStatus: "pending" | "approved" | "rejected";
   tradeNameArabic: string | null; commercialRegistrationNumber: string | null;
   commercialPermitNumber: string | null; establishmentId: string | null;
   legalForm: string | null; businessActivity: string | null;
@@ -22,6 +25,7 @@ export type Audit = {
   actualUser: string; httpStatus: number | null; responseBody: string | null; mode: string | null;
   processingStatus: string | null; processing: VusionImportStatus | null;
   processingCheckedAt: string | null; processingCheckError: string | null;
+  catalogueStatus: "pending" | "applied" | "unchanged" | "review" | "released" | null; catalogueNote: string | null;
 };
 export type Product = { store: string; code: string; data: ProductFields; updated: string };
 export type Submission = { id: string; status: string; message: string; httpStatus: number | null; responseBody: string | null; mode: string };

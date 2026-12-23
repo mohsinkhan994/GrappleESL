@@ -9,7 +9,7 @@ Client requirements, scope and integration assumptions are recorded in [AGENTS.m
 - Admin dashboard for creating companies, creating multiple stores per company and editing store settings.
 - A unique Vusion API URL is configured per store. The shared subscription key is configured centrally in the Java backend.
 - Store-scoped product catalogue, individual product creation/editing and CSV import.
-- Dynamic CSV fields, including additional and reordered columns. Accepted partial updates merge fields by item code.
+- Dynamic CSV fields, including additional and reordered columns. Verified updates merge fields by item code.
 - Vendor adapter sends a POST with the original CSV bytes and the Ocp-Apim-Subscription-Key header. The backend performs live submissions.
 - JWT authentication, database-backed sessions and store/company access checks.
 - Audit records for CSV uploads and product create/update submissions, including failures. HTTP status and response body are captured when the integration provides them.
@@ -127,12 +127,13 @@ Configure the store endpoint in Companies & stores. Fresh installations have syn
 | GRAPPLE_ESL_VUSION_HOST | Allowed vendor hostname | api-eu.vusion.io |
 | GRAPPLE_ESL_VUSION_TIMEOUT | Request timeout (seconds) | 30 |
 
-The adapter forwards the uploaded file as a raw byte body, preserving the original CSV. HTTP 2xx indicates API acceptance; 4xx indicates rejection; 5xx and transport failures are recorded as unknown. HTTP 200 returns a correlation ID. The backend automatically checks the existing event and persists the processing result, valid and invalid line counts, rejection reasons and timing. Activity logs and dashboard refresh automatically. You may also open a submission and select Check Vusion status to refresh it on demand. No CSV is resent by a status lookup. The catalogue currently merges on POST acceptance and will need reconciliation rules when the vendor’s exact import semantics are confirmed. API acceptance does not verify physical device synchronization. The client's Postman request uses a binary CSV body. The content type is configurable; partial-update/replacement semantics still need confirmation before production use.
+The adapter forwards the uploaded file as a raw byte body, preserving the original CSV. HTTP 2xx indicates API acceptance; 4xx indicates rejection; 5xx and transport failures are recorded as unknown. HTTP 200 returns a correlation ID. The backend automatically checks the existing event and persists the processing result, valid and invalid line counts, rejection reasons and timing. Activity logs and dashboard refresh automatically. You may also open a submission and select Check Vusion status to refresh it on demand. No CSV is resent by a status lookup. A successful POST reserves the store and stages catalogue changes. Only a verified full processing result applies those changes; rejected imports leave the catalogue unchanged. Partial, interrupted or uncertain submissions require a documented Company Admin or Super Admin reconciliation in the activity-log details before another submission to that store. Confirm full application in Vusion before manually applying rows; partial results can only be released without changing the saved catalogue. Historical pre-staging catalogue values cannot be retroactively verified. API acceptance does not verify physical device synchronization. The client's Postman request uses a binary CSV body. The content type is configurable; partial-update/replacement semantics still need confirmation before production use.
 
 ## API
 
 - POST /api/auth/login
 - POST /api/auth/logout
+- POST /api/audit/{id}/reconcile — record manual verification or release an uncertain product submission.
 - GET /api/workspace
 - POST /api/companies — register a company with Qatar commercial registration details.
 - PUT /api/companies/{id} — update registration and contact details.
@@ -156,6 +157,6 @@ mvn -f backend/pom.xml test
 npm --prefix frontend run build
 ```
 
-The Vusion adapter tests use an HTTP stub on loopback to verify the POST method, exact CSV bytes, subscription-key header, store-specific URLs and response capture. No test uploads reach VusionCloud.
+The opt-in PostgreSQL submission test runs against a separate test database using `GRAPPLE_ESL_TEST_DB_URL`, `GRAPPLE_ESL_TEST_DB_USER` and `GRAPPLE_ESL_TEST_DB_PASSWORD` and an isolated schema. The Vusion adapter tests use an HTTP stub on loopback to verify the POST method, exact CSV bytes, subscription-key header, store-specific URLs and response capture. No test uploads reach VusionCloud.
 
 The committed CSV fixtures are synthetic. Client-provided CSV files, actual store URLs and original client-specific requirements are kept in the ignored backend/.local directory when available.

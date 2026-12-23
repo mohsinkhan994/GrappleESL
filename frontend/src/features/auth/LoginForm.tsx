@@ -1,6 +1,7 @@
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { useState } from "react";
+import { RegisterForm } from "./RegisterForm";
 import { Eye, EyeOff, LockKeyhole, Mail, Monitor, ShieldCheck } from "lucide-react";
 
 import { Brand } from "@/components/Brand";
@@ -15,6 +16,7 @@ type Props = {
 };
 
 export function LoginForm({ error, busy, login, theme, toggleTheme }: Props) {
+  const [registering,setRegistering] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -35,6 +37,7 @@ export function LoginForm({ error, busy, login, theme, toggleTheme }: Props) {
       </div>
       <div className="login-body"><ThemeButton theme={theme} toggle={toggleTheme} className="login-theme"/>
         <div className="login-box">
+          {registering ? <RegisterForm back={()=>setRegistering(false)}/> : <>
           <h2>Sign in to GrappleESL</h2>
           <p>Enter your account credentials to access your workspace.</p>
           {error && <div className="error" role="alert">{error}</div>}
@@ -63,7 +66,8 @@ export function LoginForm({ error, busy, login, theme, toggleTheme }: Props) {
               {busy ? "Signing in..." : "Sign in"}
             </Button>
           </form>
-          <div className="login-foot"><ShieldCheck size={17} /> Private workspace · Secure sign-in.</div>
+          <Button type="button" variant="outline" className="secondary wide mt-4" onClick={()=>setRegistering(true)}>Register your company</Button>
+          <div className="login-foot"><ShieldCheck size={17} /> Private workspace · Secure sign-in.</div></>}
         </div>
       </div>
     </div>

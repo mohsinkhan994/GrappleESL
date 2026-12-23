@@ -3,6 +3,7 @@ package com.grapple.esl.auth;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.Optional;
+import java.util.List;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
@@ -17,6 +18,16 @@ public class UserRepository {
     }
     public Optional<UserAccount> find(String id) { return jdbc.query("SELECT * FROM users WHERE id=?", this::map, id).stream().findFirst(); }
     public Optional<UserAccount> findByEmail(String email) { return jdbc.query("SELECT * FROM users WHERE email=?", this::map, email).stream().findFirst(); }
+    public List<UserAccount> findForCompany(String companyId) {
+        return jdbc.query("SELECT * FROM users WHERE company_id=? ORDER BY name,email", this::map, companyId);
+    }
+    public List<UserAccount> findAll() {
+        return jdbc.query("SELECT * FROM users ORDER BY name,email", this::map);
+    }
+    public void setDisabled(String id, boolean disabled) {
+        jdbc.update("UPDATE users SET disabled=? WHERE id=?", disabled, id);
+    }
+    public void revokeUserSessions(String id) { jdbc.update("DELETE FROM auth_sessions WHERE user_id=?", id); }
     public void insert(UserAccount user) {
         jdbc.update("INSERT INTO users(id,email,name,initials,role,company_id,store_id,password_hash,disabled,failed_attempts,locked_until) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
             user.id(), user.email(), user.name(), user.initials(), user.role(), user.companyId(), user.storeId(), user.passwordHash(),

@@ -20,26 +20,26 @@ public class CompanyRepository {
             rs.getString("legal_form"), rs.getString("business_activity"), rs.getObject("registration_date", LocalDate.class),
             rs.getObject("registration_expiry_date", LocalDate.class), rs.getBigDecimal("capital_qar"),
             rs.getString("registered_address"), rs.getString("contact_email"), rs.getString("contact_phone"),
-            rs.getBoolean("active"), rs.getString("updated"));
+            rs.getBoolean("active"), rs.getString("updated"), rs.getString("registration_status"));
     }
 
     public List<Company> findAll() { return jdbc.query("SELECT * FROM companies ORDER BY name", this::map); }
     public Optional<Company> find(String id) { return jdbc.query("SELECT * FROM companies WHERE id=?", this::map, id).stream().findFirst(); }
     public Optional<Company> findForUpdate(String id) { return jdbc.query("SELECT * FROM companies WHERE id=? FOR UPDATE", this::map, id).stream().findFirst(); }
     public boolean isActive(String id) {
-        return id != null && Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM companies WHERE id=? AND active)", Boolean.class, id));
+        return id != null && Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM companies WHERE id=? AND active AND registration_status='approved')", Boolean.class, id));
     }
 
     public void insert(Company company) {
         jdbc.update("""
             INSERT INTO companies(id,name,created,trade_name_arabic,commercial_registration_number,
                 commercial_permit_number,establishment_id,legal_form,business_activity,registration_date,
-                registration_expiry_date,capital_qar,registered_address,contact_email,contact_phone,active,updated)
-            VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                registration_expiry_date,capital_qar,registered_address,contact_email,contact_phone,active,updated,registration_status)
+            VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
             """, company.id(), company.name(), company.created(), company.tradeNameArabic(), company.commercialRegistrationNumber(),
             company.commercialPermitNumber(), company.establishmentId(), company.legalForm(), company.businessActivity(), company.registrationDate(),
             company.registrationExpiryDate(), company.capitalQar(), company.registeredAddress(), company.contactEmail(), company.contactPhone(),
-            company.active(), company.updated());
+            company.active(), company.updated(), company.registrationStatus());
     }
 
     public void update(Company company) {
@@ -50,6 +50,11 @@ public class CompanyRepository {
             """, company.name(), company.tradeNameArabic(), company.commercialRegistrationNumber(), company.commercialPermitNumber(),
             company.establishmentId(), company.legalForm(), company.businessActivity(), company.registrationDate(), company.registrationExpiryDate(),
             company.capitalQar(), company.registeredAddress(), company.contactEmail(), company.contactPhone(), company.updated(), company.id());
+    }
+
+    public void review(String id, String decision, String reviewer, String timestamp) {
+        jdbc.update("UPDATE companies SET registration_status=?,active=?,reviewed_by=?,reviewed_at=?,updated=? WHERE id=?",
+            decision, "approved".equals(decision), reviewer, timestamp, timestamp, id);
     }
 
     public void updateStatus(String id, boolean active, String updated) {

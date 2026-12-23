@@ -35,11 +35,11 @@ public class VusionImportStatusService {
             String recordState = recordsStatus == null ? "" : recordsStatus.toUpperCase(Locale.ROOT);
             String eventState = status == null ? "" : status.toUpperCase(Locale.ROOT);
             if (List.of("FAILURE", "FAILED", "ERROR", "REJECTED").contains(recordState)) return "Failure";
+            if (List.of("FAILURE", "FAILED", "ERROR", "REJECTED").contains(eventState)) return "Failure";
             if (List.of("FINISHED", "SUCCESS", "COMPLETED").contains(recordState)) {
                 if (invalid != null && invalid > 0) return valid != null && valid > 0 ? "Partial success" : "Failure";
                 if (valid != null && invalid != null && invalid == 0) return "Success";
             }
-            if (List.of("FAILURE", "FAILED", "ERROR", "REJECTED").contains(eventState)) return "Failure";
             return "Processing";
         }
         public boolean complete() { return !"Processing".equals(outcome()); }

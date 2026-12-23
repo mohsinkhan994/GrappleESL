@@ -1,3 +1,4 @@
+import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
 import { useState } from "react";
 import { RefreshCw } from "lucide-react";
@@ -6,11 +7,12 @@ import type { Audit, VusionImportStatus } from "@/shared/types";
 import { api } from "@/shared/api";
 import { fmt } from "@/shared/format";
 import { Badge } from "./StatusBadge";
-import { activityStatus, rejectionReason } from "./auditStatus";
+import { activityStatus, rejectionReason, catalogueLabels } from "./auditStatus";
 
-export function AuditDetail({detail,setDetail,refreshLogs}:{detail:Audit;setDetail:(log:Audit|null)=>void;refreshLogs:()=>Promise<void>}) {
+export function AuditDetail({detail,setDetail,refreshLogs,canReconcile}:{detail:Audit;setDetail:(log:Audit|null)=>void;refreshLogs:()=>Promise<void>;canReconcile:boolean}) {
   const [checking,setChecking]=useState(false);
   const [error,setError]=useState("");
+  const [note,setNote]=useState("");
   const canCheck=detail.mode==="live" && !!detail.responseBody?.includes('"correlationId"');
   const processing=detail.processing;
   const currentStatus=activityStatus(detail);
@@ -19,6 +21,14 @@ export function AuditDetail({detail,setDetail,refreshLogs}:{detail:Audit;setDeta
     try { await api<VusionImportStatus>(`/api/audit/${encodeURIComponent(detail.id)}/vusion-status`); }
     catch (err) { setError(err instanceof Error ? err.message : "Unable to get Vusion status."); }
     finally { await refreshLogs().catch(()=>{});setChecking(false); }
+  }
+  async function reconcile(confirmed:boolean) {
+    setChecking(true);setError("");
+    try {
+      await api(`/api/audit/${encodeURIComponent(detail.id)}/reconcile`,{method:"POST",body:JSON.stringify({confirmed,note})});
+      setNote("");
+    } catch (err) {setError(err instanceof Error?err.message:"Unable to reconcile submission.");}
+    finally {await refreshLogs().catch(()=>{});setChecking(false);}
   }
   const values=[["Reference",detail.id],["Company",detail.customer],["Actor",detail.actor],["Account",detail.actualUser],["Store",detail.store??"—"],["Action",detail.source],["Submitted products",detail.count],["Submitted at",fmt(detail.created)],["API mode",detail.mode??"—"],["HTTP status",detail.httpStatus??"—"],["POST receipt",detail.response]];
   const reasons=processing?.rejections ?? [];
@@ -34,6 +44,14 @@ export function AuditDetail({detail,setDetail,refreshLogs}:{detail:Audit;setDeta
         {detail.processingCheckedAt&&<p className="settings-note">Last checked {fmt(detail.processingCheckedAt)}</p>}
         {(error||detail.processingCheckError)&&<p role="alert" className="error">{error||detail.processingCheckError}</p>}
         <Button variant="outline" className="secondary wide" disabled={checking} onClick={checkStatus}><RefreshCw size={16}/>{checking?"Checking...":"Check Vusion status"}</Button>
+      </div>}
+      {detail.catalogueStatus&&<div className="response-body"><h3>{catalogueLabels[detail.catalogueStatus]}</h3><p className="settings-note">{detail.catalogueNote??"Product changes are held until Vusion confirms all rows."}</p>
+        {detail.catalogueStatus==="review"&&canReconcile&&<div className="space-y-3"><p>Check the import in Vusion Manager before taking action. Release leaves the saved catalogue unchanged. A verified replacement CSV may be needed after a partial import.</p>
+          <label htmlFor="reconciliation-note">Verification note</label><Textarea id="reconciliation-note" maxLength={500} value={note} onChange={event=>setNote(event.target.value)} placeholder="Record what you verified in Vusion"/>
+          {!["Partial success","Failure"].includes(currentStatus)&&<Button className="primary wide" disabled={checking||!note.trim()} onClick={()=>reconcile(true)}>Confirm all rows applied in Vusion</Button>}
+          <Button variant="outline" className="secondary wide" disabled={checking||!note.trim()} onClick={()=>reconcile(false)}>Release without catalogue changes</Button>
+          {error&&<p role="alert" className="error">{error}</p>}
+        </div>}
       </div>}
       <dl>{values.map(([k,v])=><div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
       {detail.responseBody&&<div className="response-body"><h3>Original API response</h3><pre>{detail.responseBody}</pre></div>}

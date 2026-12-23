@@ -9,9 +9,9 @@ type Props = {
   stores: Store[]; storeId: string; setStoreId: (id:string)=>void;
   inputRef: RefObject<HTMLInputElement|null>; drag:boolean; setDrag:(v:boolean)=>void;
   selectFile:(file?:File)=>void; file:File|null; validation:string; preview:ParsedCSV|null;
-  clearFile:()=>void; busy:boolean; submit:()=>void;
+  clearFile:()=>void; busy:boolean; submit:()=>void; blocked?:string;
 };
-export function CsvUpload({stores,storeId,setStoreId,inputRef,drag,setDrag,selectFile,file,validation,preview,clearFile,busy,submit}:Props) {
+export function CsvUpload({stores,storeId,setStoreId,inputRef,drag,setDrag,selectFile,file,validation,preview,clearFile,busy,submit,blocked}:Props) {
   const rows=preview?.rows??[], headers=preview?.headers??[];
   const store=stores.find(item=>item.id===storeId);
   return <>
@@ -35,7 +35,8 @@ export function CsvUpload({stores,storeId,setStoreId,inputRef,drag,setDrag,selec
         {!stores.length&&<div className="error"><CircleAlert size={18}/> No active company stores are available.</div>}
         {store&&!store.apiUrl&&<div className="error"><CircleAlert size={18}/> Configure the store API URL before submitting.</div>}
         <p className="settings-note">The shared API key is configured on the backend. The response is recorded in the audit log.</p>
-        <Button className="primary wide" disabled={busy||!file||!store?.apiUrl} onClick={submit}><Upload size={18}/>{busy?"Submitting...":"Submit to Vusion"}</Button>
+        {blocked&&<div className="error"><CircleAlert size={18}/>{blocked}</div>}
+        <Button className="primary wide" disabled={busy||!file||!store?.apiUrl||!!blocked} onClick={submit}><Upload size={18}/>{busy?"Submitting...":"Submit to Vusion"}</Button>
       </div>
     </div>
     {rows.length>0&&<div className="card preview"><div className="card-title"><div><h2>File preview <span className="count">{rows.length}</span></h2><p>First {Math.min(rows.length,10)} product rows. Columns are detected from the CSV header.</p></div></div><div className="table-scroll"><Table><TableHeader><TableRow>{headers.map(c=><TableHead key={c}>{c}</TableHead>)}</TableRow></TableHeader><TableBody>{rows.slice(0,10).map((row,i)=><TableRow key={i}>{row.map((c,j)=><TableCell key={j} className="preview-cell" title={c}>{c||"—"}</TableCell>)}</TableRow>)}</TableBody></Table></div></div>}

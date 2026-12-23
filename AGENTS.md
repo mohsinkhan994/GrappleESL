@@ -23,6 +23,9 @@ CSV upload and third-party integration are working. Current priority is company 
 ## Company registration
 
 - Capture Qatar trade name (English and Arabic), commercial registration number, commercial permit number, establishment registration number, legal form, business activities, registration/expiry dates, capital in QAR, registered address and business contact details. Registration fields are optional while onboarding existing companies; trade name is required and a supplied CR number is unique.
+- Company administrators can self-register their company with trade name, CR number, address, phone, and administrator credentials. Registrations start pending and only the Super Admin can approve or reject them. Existing companies default to approved; approved companies can be suspended or reactivated.
+- Access is tenant-scoped: Super Admin manages all companies and accounts; Company Admin manages their company, stores, and store users; Store Manager manages products in their assigned store; Viewer has read-only product and activity access in their assigned store or company. Legacy customer accounts retain their existing scope. Employee accounts are created by administrators for the demo; email invitations are deferred.
+- Only Super Admin may configure Vusion API URLs because the shared key can access multiple stores. Company Admins can create and rename their stores before endpoints are assigned.
 - Company status is an application access control. Deactivation revokes customer sessions and blocks sign-in and new product submission; administrators may inspect company history and reactivate it. Company administration continues to enforce permissions and validation.
 
 ## Integration contract
@@ -32,8 +35,8 @@ CSV upload and third-party integration are working. Current priority is company 
 - Method: POST. Postman uses a raw binary CSV body. The backend sends the exact uploaded bytes with configurable Content-Type application/octet-stream.
 - HTTP 200 returns a correlationId. Automatically verify asynchronous processing with GET /vcloud/v1/stores/<store-id>/events/<correlationId>; persist record status, counts, timing and rejection reasons. Record-level processing failure takes precedence over event-level success. Activity logs and dashboard show the verified processing outcome alongside the original HTTP receipt. Retry only read-only status checks, and stop scheduled checks when terminal or exhausted.
 - Runtime sends actual POST requests to store-specific Vusion URLs. Automated gateway tests use a local HTTP stub without contacting the vendor.
-- Persist an audit attempt before contacting the vendor. Only merge product data on an accepted response. Record HTTP status and response body. Transport timeouts/ambiguous results are unknown and must not be automatically retried.
-- The vendor's partial-update/full-replacement behavior and device-level confirmation are still unverified. Local catalogue merges supplied fields by item code and preserves absent fields.
+- Persist an audit attempt and staged product rows before contacting the vendor. Permit one unresolved submission per store. Merge product data only after Vusion confirms every submitted record, atomically with the processing result. Record receipt and outcome separately. Transport timeouts, missing receipts, exhausted checks, partial imports and uncertain results require reconciliation; never automatically resend CSVs. Company Admins and Super Admins can document a manual reconciliation. Historical pre-staging catalogue values cannot be verified retrospectively.
+- The vendor's partial-update/full-replacement behavior and device-level confirmation are still unverified. Local catalogue merges supplied fields by item code, preserves absent fields and resolves dynamic column names case-insensitively while retaining established spelling.
 
 ## Open items for later phases
 

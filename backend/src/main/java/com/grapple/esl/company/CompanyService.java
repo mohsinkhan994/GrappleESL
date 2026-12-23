@@ -34,7 +34,7 @@ public class CompanyService {
         return mutate(actor, () -> {
             validate(request);
             String now = Instant.now().toString();
-            Company company = profile(UUID.randomUUID().toString(), now, true, request);
+            Company company = profile(UUID.randomUUID().toString(), now, true, "approved", request);
             companies.insert(company);
             return company;
         });
@@ -44,7 +44,7 @@ public class CompanyService {
         return mutate(actor, () -> {
             validate(request);
             Company previous = companies.findForUpdate(id).orElseThrow(() -> ApiException.notFound("Company not found."));
-            Company company = profile(id, previous.created(), previous.active(), request);
+            Company company = profile(id, previous.created(), previous.active(), previous.registrationStatus(), request);
             companies.update(company);
             return company;
         });
@@ -54,6 +54,7 @@ public class CompanyService {
         return mutate(actor, () -> {
             if (active == null) throw ApiException.badRequest("Provide an active status.");
             Company company = companies.findForUpdate(id).orElseThrow(() -> ApiException.notFound("Company not found."));
+            if (!"approved".equals(company.registrationStatus())) throw ApiException.badRequest("Review the registration before changing company access.");
             if (company.active().equals(active)) return company;
             companies.updateStatus(id, active, Instant.now().toString());
             if (!active) users.revokeCompanySessions(id);
@@ -70,7 +71,7 @@ public class CompanyService {
         }
     }
 
-    private void validate(CompanyRequest request) {
+    void validate(CompanyRequest request) {
         if (request == null) throw ApiException.badRequest("Provide company details.");
         var violations = validator.validate(request);
         if (!violations.isEmpty()) {
@@ -83,28 +84,39 @@ public class CompanyService {
         }
     }
 
-    private Company profile(String id, String created, boolean active, CompanyRequest request) {
+    Company profile(String id, String created, boolean active, String registrationStatus, CompanyRequest request) {
         return new Company(id,request.name().trim(),created,clean(request.tradeNameArabic()),clean(request.commercialRegistrationNumber()),
             clean(request.commercialPermitNumber()),clean(request.establishmentId()),clean(request.legalForm()),clean(request.businessActivity()),
             request.registrationDate(),request.registrationExpiryDate(),request.capitalQar(),clean(request.registeredAddress()),
-            clean(request.contactEmail()),clean(request.contactPhone()),active,Instant.now().toString());
+            clean(request.contactEmail()),clean(request.contactPhone()),active,Instant.now().toString(),registrationStatus);
     }
 
     private String clean(String value) { return value == null || value.isBlank() ? null : value.strip(); }
     @Transactional public Store createStore(UserAccount actor,String companyId,String id,String name,String url) {
-        access.requireAdmin(actor);
+        access.requireCompanyManager(actor, companyId);
         Company company=companies.findForUpdate(companyId).orElseThrow(()->ApiException.notFound("Company not found."));
         if(!company.active()) throw ApiException.badRequest("Activate this company before adding stores.");
-        String endpoint=integration.validateEndpoint(url.trim()).toString();
+        if (!actor.admin() && url != null && !url.isBlank()) throw ApiException.forbidden();
+        String endpoint=endpoint(url);
         Store store=new Store(id.trim(),company.id(),company.name(),name.trim(),endpoint,Instant.now().toString());
         stores.insert(store);
         return store;
     }
     @Transactional public Store updateStore(UserAccount actor,String id,String name,String url) {
-        access.requireAdmin(actor);
-        Store previous=stores.find(id).orElseThrow(()->ApiException.notFound("Store not found."));
-        Store store=new Store(id,previous.companyId(),previous.company(),name.trim(),integration.validateEndpoint(url.trim()).toString(),previous.created());
+        Store previous=access.requireStore(actor,id);
+        access.requireCompanyManager(actor,previous.companyId());
+        if (!actor.admin()) {
+            if (url != null) throw ApiException.forbidden();
+            if (!companies.isActive(previous.companyId())) throw ApiException.badRequest("Activate this company before updating stores.");
+            stores.updateName(id, name.trim());
+            return stores.find(id).orElseThrow();
+        }
+        Store store=new Store(id,previous.companyId(),previous.company(),name.trim(),endpoint(url),previous.created());
         stores.update(store);
         return store;
+    }
+
+    private String endpoint(String url) {
+        return url == null || url.isBlank() ? null : integration.validateEndpoint(url.trim()).toString();
     }
 }

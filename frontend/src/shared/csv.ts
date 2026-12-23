@@ -76,14 +76,22 @@ export function fieldsFromRow(headers: string[], row: string[]): ProductFields {
 }
 
 export function getField(fields: ProductFields, header: string): string {
-  return Object.hasOwn(fields, header) ? fields[header] : "";
+  if(Object.hasOwn(fields,header)) return fields[header];
+  const key = canonicalHeader(header).toLowerCase();
+  const matching = Object.keys(fields).filter(name=>canonicalHeader(name).toLowerCase()===key);
+  return matching.length ? fields[matching[matching.length-1]] : "";
 }
 
 /** The catalogue includes every field present in the selected store(s). */
 export function catalogueColumns(products: { data: ProductFields }[]): string[] {
-  const fields = new Set(products.flatMap(product => Object.keys(product.data)));
-  const standard = templateColumns.filter(column => fields.delete(column));
-  return [...standard, ...fields];
+  const fields = new Map<string,string>();
+  for(const product of products) for(const name of Object.keys(product.data)) {
+    const canonical=canonicalHeader(name);
+    const key=canonical.toLowerCase();
+    if(!fields.has(key)) fields.set(key,canonical);
+  }
+  const standard = templateColumns.filter(column => fields.delete(column.toLowerCase()));
+  return [...standard, ...fields.values()];
 }
 
 export function csvText(headers: string[], rows: string[][]): string {

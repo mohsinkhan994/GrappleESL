@@ -15,6 +15,8 @@ export function rejectionReason(log: Audit): string {
   return "";
 }
 
+export const catalogueLabels = {pending:"Catalogue pending",applied:"Catalogue updated",unchanged:"Catalogue unchanged",review:"Needs reconciliation",released:"Released · catalogue unchanged"} as const;
+
 export function awaitingProcessing(log: Audit): boolean {
-  return activityStatus(log) === "Processing" || log.status === "Pending";
+  return log.catalogueStatus === "pending" || activityStatus(log) === "Processing" || log.status === "Pending";
 }

@@ -68,7 +68,7 @@ public class CsvParser {
         } catch(IOException ex) { throw new IllegalStateException("Unable to create product CSV",ex); }
     }
 
-    private String canonical(String header) {
+    static String canonical(String header) {
         if(header.equalsIgnoreCase("Item Code")) return CODE;
         return TEMPLATE.stream().filter(value->value.equalsIgnoreCase(header)).findFirst().orElse(header);
     }

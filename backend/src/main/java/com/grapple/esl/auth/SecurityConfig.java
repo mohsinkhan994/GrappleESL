@@ -74,10 +74,10 @@ public class SecurityConfig {
         DefaultBearerTokenResolver headerResolver=new DefaultBearerTokenResolver();
         http.csrf(csrf->csrf.disable())
             .sessionManagement(session->session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-            .authorizeHttpRequests(auth->auth.requestMatchers("/api/auth/login","/api/health").permitAll().anyRequest().authenticated())
+            .authorizeHttpRequests(auth->auth.requestMatchers("/api/auth/login","/api/auth/register","/api/health").permitAll().anyRequest().authenticated())
             .addFilterBefore(new OriginFilter(),org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter.class)
             .oauth2ResourceServer(resource->resource.bearerTokenResolver(request->{
-                if(List.of("/api/auth/login","/api/health").contains(request.getRequestURI())) return null;
+                if(List.of("/api/auth/login","/api/auth/register","/api/health").contains(request.getRequestURI())) return null;
                 String header=headerResolver.resolve(request);
                 if(header!=null) return header;
                 if(request.getCookies()!=null) for(Cookie cookie:request.getCookies()) {
