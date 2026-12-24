@@ -155,6 +155,13 @@ public class ProductRepository {
         return new PageResult<>(rows, total, page, size);
     }
 
+    public Optional<Product> find(String store, String code) {
+        return jdbc
+                .query("SELECT * FROM products WHERE store_id=? AND code=?", this::map, store, code)
+                .stream()
+                .findFirst();
+    }
+
     public boolean exists(String store, String code) {
         Integer count =
                 jdbc.queryForObject(

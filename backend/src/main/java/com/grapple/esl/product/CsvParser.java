@@ -117,8 +117,9 @@ public class CsvParser {
         try {
             StringWriter writer = new StringWriter();
             try (CSVPrinter csv = new CSVPrinter(writer, CSVFormat.DEFAULT)) {
-                csv.printRecord(fields.keySet());
-                csv.printRecord(fields.values());
+                csv.printRecord(TEMPLATE);
+                csv.printRecord(
+                        TEMPLATE.stream().map(name -> fields.getOrDefault(name, "")).toList());
             }
             return writer.toString().getBytes(StandardCharsets.UTF_8);
         } catch (IOException ex) {

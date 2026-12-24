@@ -253,8 +253,7 @@ class SecurityDatabaseTest {
                             admin,
                             occupied,
                             "duplicate.csv",
-                            "Iten Code,Price\n1,2\n".getBytes(StandardCharsets.UTF_8),
-                            "csv");
+                            "Iten Code,Price\n1,2\n".getBytes(StandardCharsets.UTF_8));
             assertEquals("Validation failed", blocked.status());
             assertEquals(0, gatewayCalls.get());
             assertEquals("unchanged", audits.find(blocked.id()).orElseThrow().catalogueStatus());

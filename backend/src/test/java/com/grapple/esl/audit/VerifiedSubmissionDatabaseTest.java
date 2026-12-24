@@ -97,10 +97,12 @@ class VerifiedSubmissionDatabaseTest {
                             new IntegrationResult("Accepted", 200, receipt, "Accepted", "live"));
             var result = new AtomicReference<ImportStatus>();
             var called = new AtomicInteger();
+            var sentCsv = new AtomicReference<byte[]>();
             var entered = new CountDownLatch(1);
             var finish = new CountDownLatch(1);
             CsvGateway gateway =
                     (target, bytes) -> {
+                        sentCsv.set(bytes);
                         if (called.incrementAndGet() == 1) {
                             entered.countDown();
                             try {
@@ -138,13 +140,12 @@ class VerifiedSubmissionDatabaseTest {
             byte[] csv = "Iten Code,Price,calories\n1,20,150\n".getBytes(StandardCharsets.UTF_8);
             try (var executor = Executors.newSingleThreadExecutor()) {
                 var pending =
-                        executor.submit(
-                                () -> service.importFile(admin, "s", "first.csv", csv, "csv"));
+                        executor.submit(() -> service.importFile(admin, "s", "first.csv", csv));
                 try {
                     assertTrue(entered.await(5, TimeUnit.SECONDS));
                     assertEquals(
                             "Validation failed",
-                            service.importFile(admin, "s", "overlap.csv", csv, "csv").status());
+                            service.importFile(admin, "s", "overlap.csv", csv).status());
                     assertEquals(1, called.get());
                     assertEquals(
                             "10",
@@ -153,6 +154,7 @@ class VerifiedSubmissionDatabaseTest {
                     finish.countDown();
                 }
                 var accepted = pending.get(5, TimeUnit.SECONDS);
+                assertArrayEquals(csv, sentCsv.get());
                 assertEquals("pending", audits.find(accepted.id()).orElseThrow().catalogueStatus());
                 assertEquals(
                         "10", products.findForStores(List.of("s")).getFirst().data().get("Price"));
@@ -163,18 +165,15 @@ class VerifiedSubmissionDatabaseTest {
                         Map.of("Iten Code", "1", "Price", "20", "Calories", "150"),
                         products.findForStores(List.of("s")).getFirst().data());
                 assertTrue(audits.pendingRows(accepted.id()).isEmpty());
-                monitor.check(
-                        accepted
-                                .id()); // A repeated status lookup cannot reapply an earlier
-                                        // upload.
+                monitor.check(accepted.id()); // A repeated status lookup cannot reapply an earlier
+                // upload.
             }
             var rejected =
                     service.importFile(
                             admin,
                             "s",
                             "rejected.csv",
-                            "Iten Code,Price\n1,99\n".getBytes(StandardCharsets.UTF_8),
-                            "csv");
+                            "Iten Code,Price\n1,99\n".getBytes(StandardCharsets.UTF_8));
             result.set(status("FAILURE", 0, 1));
             monitor.check(rejected.id());
             assertEquals("unchanged", audits.find(rejected.id()).orElseThrow().catalogueStatus());
@@ -184,8 +183,7 @@ class VerifiedSubmissionDatabaseTest {
                             admin,
                             "s",
                             "partial.csv",
-                            "Iten Code,Price\n1,99\n2,30\n".getBytes(StandardCharsets.UTF_8),
-                            "csv");
+                            "Iten Code,Price\n1,99\n2,30\n".getBytes(StandardCharsets.UTF_8));
             result.set(status("FINISHED", 1, 1));
             monitor.check(partial.id());
             var partialEntry = audits.find(partial.id()).orElseThrow();
@@ -198,7 +196,7 @@ class VerifiedSubmissionDatabaseTest {
             monitor.reconcile(admin, partialEntry, false, "Verified partial result in Manager");
             assertFalse(audits.hasUnresolved("s"));
             reply.set(new IntegrationResult("Unknown", null, "", "Timeout", "live"));
-            var unknown = service.importFile(admin, "s", "unknown.csv", csv, "csv");
+            var unknown = service.importFile(admin, "s", "unknown.csv", csv);
             var uncertain = audits.find(unknown.id()).orElseThrow();
             assertEquals("review", uncertain.catalogueStatus());
             monitor.reconcile(admin, uncertain, true, "Verified all submitted items in Manager");
@@ -230,28 +228,72 @@ class VerifiedSubmissionDatabaseTest {
             reply.set(new IntegrationResult("Accepted", 200, receipt, "Accepted", "live"));
             var created =
                     service.publishProduct(
-                            admin, "s", null, Map.of("Item Code", "3", "Price", "25"));
+                            admin,
+                            "s",
+                            null,
+                            Map.of(
+                                    "Item Code",
+                                    "003",
+                                    "Price",
+                                    "25",
+                                    "Dish Name",
+                                    "Curry, rice",
+                                    "Category",
+                                    "Menu"));
             assertEquals("pending", audits.find(created.id()).orElseThrow().catalogueStatus());
-            assertFalse(products.exists("s", "3"));
+            assertFalse(products.exists("s", "003"));
             result.set(status("FINISHED", 1, 0));
             monitor.check(created.id());
-            assertTrue(products.exists("s", "3"));
+            assertTrue(products.exists("s", "003"));
             var edited =
-                    service.publishProduct(admin, "s", "3", Map.of("Item Code", "", "Price", "30"));
+                    service.publishProduct(
+                            admin,
+                            "s",
+                            "003",
+                            Map.of("Item Code", "", "Price", "30", "Calories", "999"));
             assertEquals("Accepted", edited.status());
+            String header =
+                    "Iten Code,Dish Name,Allergens,Price,Dairy,Gluten,Fish,Egg,Gluten Free,Halal,Spice Level";
+            String expectedRow =
+                    String.join(
+                            ",",
+                            List.of(
+                                    "003",
+                                    "\"Curry, rice\"",
+                                    "",
+                                    "30",
+                                    "",
+                                    "",
+                                    "",
+                                    "",
+                                    "",
+                                    "",
+                                    ""));
+            assertEquals(
+                    header + "\r\n" + expectedRow + "\r\n",
+                    new String(sentCsv.get(), StandardCharsets.UTF_8));
             monitor.check(edited.id());
             monitor.check(
-                    created
-                            .id()); // Rechecking an earlier import must not overwrite the newer
-                                    // edit.
+                    created.id()); // Rechecking an earlier import must not overwrite the newer
+            // edit.
             assertEquals(
                     "30",
                     products.findForStores(List.of("s")).stream()
-                            .filter(product -> product.code().equals("3"))
+                            .filter(product -> product.code().equals("003"))
                             .findFirst()
                             .orElseThrow()
                             .data()
                             .get("Price"));
+            assertEquals(
+                    "Curry, rice", products.find("s", "003").orElseThrow().data().get("Dish Name"));
+            assertFalse(products.find("s", "003").orElseThrow().data().containsKey("Category"));
+            var existing =
+                    service.publishProduct(
+                            admin, "s", "1", Map.of("Price", "24", "Calories", "999"));
+            assertEquals("Accepted", existing.status());
+            monitor.check(existing.id());
+            assertEquals("150", products.find("s", "1").orElseThrow().data().get("Calories"));
+            assertEquals("24", products.find("s", "1").orElseThrow().data().get("Price"));
         } finally {
             jdbc.execute("DROP SCHEMA " + schema + " CASCADE");
         }

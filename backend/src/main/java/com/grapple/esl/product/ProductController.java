@@ -22,8 +22,7 @@ public class ProductController {
             @PathVariable String storeId,
             @RequestParam("file") MultipartFile file)
             throws IOException {
-        return products.importFile(
-                user, storeId, file.getOriginalFilename(), file.getBytes(), "csv");
+        return products.importFile(user, storeId, file.getOriginalFilename(), file.getBytes());
     }
 
     public record ProductRequest(Map<String, String> fields) {}

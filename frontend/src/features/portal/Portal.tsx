@@ -2,7 +2,6 @@ import { Button } from "@/components/ui/button";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Activity,
-  CheckCircle2,
   ChevronRight,
   CircleAlert,
   ClipboardList,
@@ -44,9 +43,9 @@ import { Overview } from "@/features/dashboard/Overview";
 import { ProductCatalogue } from "@/features/products/ProductCatalogue";
 import { ProductEditDialog } from "@/features/products/ProductEditDialog";
 import { CsvUpload } from "@/features/uploads/CsvUpload";
+import { CsvUploadDialog } from "@/features/uploads/CsvUploadDialog";
 import { ActivityLogs } from "@/features/audit/ActivityLogs";
 import { AuditDetail } from "@/features/audit/AuditDetail";
-import { activityStatus, rejectionReason, catalogueLabels } from "@/features/audit/auditStatus";
 import { CompanyManagement } from "@/features/admin/CompanyManagement";
 import { CompanyDirectory } from "@/features/admin/CompanyDirectory";
 import { Brand } from "@/components/Brand";
@@ -101,6 +100,11 @@ function PortalSession({ reset }: { reset: () => void }) {
     [drag, setDrag] = useState(false);
   const [passwordDialogOpen, setPasswordDialogOpen] = useState(false);
   const passwordButton = useRef<HTMLButtonElement>(null);
+  const [submissionDialog, setSubmissionDialog] = useState<{
+    kind: "csv" | "product";
+    label: string;
+  } | null>(null);
+  const [submissionError, setSubmissionError] = useState("");
   const previewRequest = useRef(0);
   const inputRef = useRef<HTMLInputElement>(null);
   const mounted = useRef(true);
@@ -285,10 +289,16 @@ function PortalSession({ reset }: { reset: () => void }) {
         setValidation(error instanceof Error ? error.message : "Unable to preview CSV");
     }
   }
-  async function submit(selected: File, storeId: string) {
+  function showSubmissionDialog(kind: "csv" | "product", label: string) {
     setBusy(true);
     setError("");
     setNotice(undefined);
+    setSubmissionError("");
+    setSubmissionDialog({ kind, label });
+  }
+
+  async function submit(selected: File, storeId: string) {
+    showSubmissionDialog("csv", selected.name);
     try {
       const body = new FormData();
       body.append("file", selected);
@@ -300,15 +310,13 @@ function PortalSession({ reset }: { reset: () => void }) {
       if (["Accepted", "Unknown"].includes(result.status)) clearFile();
       await refreshLogs(undefined, true, result.id);
     } catch (error) {
-      report(error);
+      setSubmissionError(error instanceof Error ? error.message : "Request failed");
     } finally {
       setBusy(false);
     }
   }
   async function publishProduct(product: Product) {
-    setBusy(true);
-    setError("");
-    setNotice(undefined);
+    showSubmissionDialog("product", product.code ? `Item ${product.code}` : "New product");
     try {
       const base = "/api/stores/" + encodeURIComponent(product.store) + "/products";
       const result = await api<Submission>(
@@ -319,7 +327,7 @@ function PortalSession({ reset }: { reset: () => void }) {
       setEdit(null);
       await refreshLogs(undefined, true, result.id);
     } catch (error) {
-      report(error);
+      setSubmissionError(error instanceof Error ? error.message : "Request failed");
     } finally {
       setBusy(false);
     }
@@ -341,7 +349,6 @@ function PortalSession({ reset }: { reset: () => void }) {
   }
   const currentDetail = detail;
   const noticeLog = notice && monitor.notice?.id === notice.id ? monitor.notice : null;
-  const noticeStatus = noticeLog ? activityStatus(noticeLog) : notice?.status;
   const blockedFor = (storeId: string) => {
     const submission = monitor.open.find(
       (log) =>
@@ -357,11 +364,6 @@ function PortalSession({ reset }: { reset: () => void }) {
           ". Open Activity logs for details."
       : undefined;
   };
-  const noticePending =
-    noticeLog?.catalogueStatus === "review" ||
-    ["Accepted", "Processing", "Pending", "Unknown", "Status unavailable"].includes(
-      noticeStatus ?? "",
-    );
   if (loading)
     return (
       <div className="loading">
@@ -490,57 +492,6 @@ function PortalSession({ reset }: { reset: () => void }) {
               </Button>
             </div>
           )}
-          {notice && (
-            <div
-              className={
-                "notice " +
-                (noticePending ? "pending" : noticeStatus === "Success" ? "success" : "failure")
-              }
-            >
-              {noticePending ? (
-                <Activity size={23} />
-              ) : noticeStatus === "Success" ? (
-                <CheckCircle2 size={23} />
-              ) : (
-                <CircleAlert size={23} />
-              )}
-              <div>
-                <strong>
-                  {noticeStatus === "Accepted" || noticeStatus === "Processing"
-                    ? "Vusion is processing the submission"
-                    : noticeStatus}
-                </strong>
-                <p>
-                  {(noticeLog && rejectionReason(noticeLog)) || notice.message}
-                  {noticeStatus === "Processing" && ". The activity log will update automatically."}
-                  {noticeLog?.catalogueStatus &&
-                    ` · ${catalogueLabels[noticeLog.catalogueStatus]}.`}
-                  {noticeStatus === "Success" &&
-                    noticeLog?.processing?.records != null &&
-                    ` · ${noticeLog.processing.valid ?? 0} valid, ${noticeLog.processing.invalid ?? 0} invalid lines.`}
-                </p>
-                <Button
-                  variant="link"
-                  className="textbtn"
-                  onClick={() => {
-                    navigate("Activity logs");
-                    setNotice(undefined);
-                  }}
-                >
-                  View activity log
-                </Button>
-              </div>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="iconbtn"
-                onClick={() => setNotice(undefined)}
-                aria-label="Dismiss"
-              >
-                <X size={19} />
-              </Button>
-            </div>
-          )}
           {view === "Overview" && (
             <Overview
               p={p}
@@ -604,7 +555,7 @@ function PortalSession({ reset }: { reset: () => void }) {
           GrappleESL <span>Live Vusion integration</span>
         </footer>
       </div>
-      {edit && canPublish && (
+      {edit && canPublish && !submissionDialog && (
         <ProductEditDialog
           edit={edit}
           setEdit={setEdit}
@@ -612,6 +563,21 @@ function PortalSession({ reset }: { reset: () => void }) {
           blocked={blockedFor(edit.store)}
           configured={Boolean(publishableStores.find((store) => store.id === edit.store)?.apiUrl)}
           submit={publishProduct}
+        />
+      )}
+      {submissionDialog && (
+        <CsvUploadDialog
+          kind={submissionDialog.kind}
+          label={submissionDialog.label}
+          submission={notice}
+          audit={noticeLog}
+          error={submissionError}
+          onClose={() => setSubmissionDialog(null)}
+          onViewActivity={() => {
+            setSubmissionDialog(null);
+            navigate("Activity logs");
+            setNotice(undefined);
+          }}
         />
       )}
       {passwordDialogOpen && (

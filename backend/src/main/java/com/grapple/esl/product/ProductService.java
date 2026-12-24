@@ -10,6 +10,7 @@ import com.grapple.esl.store.StoreRepository;
 import java.util.List;
 import java.util.Map;
 import java.util.LinkedHashMap;
+import java.util.function.Supplier;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import org.springframework.stereotype.Service;
@@ -62,9 +63,7 @@ public class ProductService {
         access.requireStore(user, storeId);
         if (fields == null || fields.isEmpty())
             throw ApiException.badRequest("Provide product fields.");
-        Map<String, String> submitted = new LinkedHashMap<>();
-        fields.forEach((name, value) -> submitted.put(name, value == null ? "" : value));
-        String code =
+        String submittedCode =
                 fields.entrySet().stream()
                         .filter(
                                 entry ->
@@ -73,40 +72,65 @@ public class ProductService {
                         .map(entry -> entry.getValue() == null ? "" : entry.getValue().trim())
                         .findFirst()
                         .orElse("");
-        if (existingCode != null) {
-            if (!code.isEmpty() && !existingCode.equals(code))
-                throw ApiException.badRequest("The item code cannot be changed.");
-            if (code.isEmpty()) {
-                String codeField =
-                        submitted.keySet().stream()
-                                .filter(
-                                        name ->
-                                                CsvParser.CODE.equals(
-                                                        CsvParser.canonical(name.trim())))
-                                .findFirst()
-                                .orElse(CsvParser.CODE);
-                submitted.put(codeField, existingCode);
-            }
-            code = existingCode;
+        boolean editing = existingCode != null;
+        if (editing && !submittedCode.isEmpty() && !existingCode.equals(submittedCode)) {
+            throw ApiException.badRequest("The item code cannot be changed.");
         }
-        return importFile(
+
+        String code = editing ? existingCode : submittedCode;
+        return submit(
                 user,
                 storeId,
                 "product-" + code + ".csv",
-                parser.encodeProduct(submitted),
-                existingCode == null ? "create" : "edit");
+                editing ? "Product edit" : "Product create",
+                () -> productCsv(storeId, code, editing, fields));
     }
 
-    private record Prepared(String id, Store store, int count, IntegrationResult failure) {}
+    private byte[] productCsv(
+            String storeId, String code, boolean editing, Map<String, String> submitted) {
+        Map<String, String> values = new LinkedHashMap<>();
+        if (editing) {
+            Product product =
+                    products.find(storeId, code)
+                            .orElseThrow(
+                                    () -> ApiException.badRequest("The product no longer exists."));
+            product.data()
+                    .forEach((name, value) -> values.put(CsvParser.canonical(name.trim()), value));
+        } else if (products.exists(storeId, code)) {
+            throw ApiException.badRequest(
+                    "This item code already exists. Edit the existing product.");
+        }
+
+        Map<String, String> changes = new LinkedHashMap<>();
+        submitted.forEach(
+                (name, value) -> {
+                    String column = CsvParser.canonical(name.trim());
+                    if (CsvParser.TEMPLATE.contains(column)
+                            && changes.putIfAbsent(column, value == null ? "" : value) != null) {
+                        throw ApiException.badRequest("CSV headers must be nonempty and unique.");
+                    }
+                });
+        values.putAll(changes);
+        values.put(CsvParser.CODE, code);
+        return parser.encodeProduct(values);
+    }
+
+    private record Prepared(
+            String id, Store store, int count, byte[] content, IntegrationResult failure) {}
 
     public Submission importFile(
-            UserAccount user, String storeId, String filename, byte[] content, String source) {
+            UserAccount user, String storeId, String filename, byte[] content) {
         access.requirePublisher(user);
         access.requireStore(user, storeId);
-        String action =
-                "edit".equals(source)
-                        ? "Product edit"
-                        : "create".equals(source) ? "Product create" : "CSV upload";
+        return submit(user, storeId, filename, "CSV upload", () -> content);
+    }
+
+    private Submission submit(
+            UserAccount user,
+            String storeId,
+            String filename,
+            String action,
+            Supplier<byte[]> payload) {
         String safeName =
                 filename == null
                         ? "products.csv"
@@ -125,26 +149,14 @@ public class ProductService {
                                 if (store.apiUrl() != null && !store.apiUrl().isBlank())
                                     stores.requireUniqueVendorStore(
                                             integration.vendorStoreId(store.apiUrl()), store.id());
+                                byte[] content = payload.get();
                                 List<CsvParser.Row> rows = parser.parse(content);
-                                if ("create".equals(source) || "edit".equals(source)) {
-                                    if (rows.size() != 1)
-                                        throw ApiException.badRequest(
-                                                "A product form must submit exactly one item.");
-                                    boolean exists =
-                                            products.exists(storeId, rows.getFirst().code());
-                                    if ("create".equals(source) && exists)
-                                        throw ApiException.badRequest(
-                                                "This item code already exists. Edit the existing product.");
-                                    if ("edit".equals(source) && !exists)
-                                        throw ApiException.badRequest(
-                                                "The product no longer exists.");
-                                }
                                 audits.stage(
                                         id,
                                         rows,
                                         OffsetDateTime.now(ZoneOffset.UTC)
                                                 .plusSeconds(integration.timeoutSeconds() + 60L));
-                                return new Prepared(id, store, rows.size(), null);
+                                return new Prepared(id, store, rows.size(), content, null);
                             } catch (ApiException ex) {
                                 IntegrationResult failure =
                                         new IntegrationResult(
@@ -154,7 +166,7 @@ public class ProductService {
                                                 ex.getMessage(),
                                                 "live");
                                 audits.finish(id, 0, failure);
-                                return new Prepared(id, store, 0, failure);
+                                return new Prepared(id, store, 0, null, failure);
                             }
                         });
         if (prepared.failure() != null) return result(prepared.id(), prepared.failure());
@@ -172,7 +184,7 @@ public class ProductService {
         }
         IntegrationResult remote;
         try {
-            remote = gateway.submit(prepared.store(), content);
+            remote = gateway.submit(prepared.store(), prepared.content());
         } catch (ApiException ex) {
             remote = new IntegrationResult("Failed", null, "", ex.getMessage(), "live");
         } catch (RuntimeException ex) {

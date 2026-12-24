@@ -57,7 +57,6 @@ export function ProductCatalogue({
   const [loading, setLoading] = useState(true),
     [error, setError] = useState(""),
     [exporting, setExporting] = useState(false),
-    [opening, setOpening] = useState(false),
     [metadataError, setMetadataError] = useState("");
   const mounted = useRef(true);
   useEffect(() => {
@@ -150,44 +149,20 @@ export function ProductCatalogue({
       </TableHead>
     );
   }
-  async function editor(product?: Product) {
+  function editor(product?: Product) {
     const store = product?.store ?? chosen;
     if (!store) return;
-    setOpening(true);
     setError("");
-    try {
-      const fields =
-        storeFilter === store && metadata
-          ? metadata.columns
-          : (
-              await api<CatalogueMetadata>(
-                `/api/products/metadata?${new URLSearchParams({ store })}`,
-              )
-            ).columns;
-      if (!mounted.current) return;
-      if (product)
-        setEdit({
-          ...product,
-          data: Object.fromEntries(
-            fields.map((header) => [header, getField(product.data, header)]),
-          ),
-        });
-      else
-        setEdit({
-          store,
-          code: "",
-          updated: "",
-          data: Object.fromEntries(
-            (fields.length ? fields : templateColumns).map((header) => [header, ""]),
-          ),
-        });
-    } catch (error) {
-      if (mounted.current)
-        setError(error instanceof Error ? error.message : "Unable to load product fields.");
-    } finally {
-      if (mounted.current) setOpening(false);
-    }
+    setEdit({
+      store,
+      code: product?.code ?? "",
+      updated: product?.updated ?? "",
+      data: Object.fromEntries(
+        templateColumns.map((column) => [column, product ? getField(product.data, column) : ""]),
+      ),
+    });
   }
+
   async function exportProducts() {
     if (!chosen) return;
     setExporting(true);
@@ -222,7 +197,7 @@ export function ProductCatalogue({
             <Button
               variant="outline"
               className="secondary"
-              disabled={!chosen || opening}
+              disabled={!chosen}
               onClick={() => editor()}
             >
               <Plus size={18} /> Add product
@@ -336,7 +311,6 @@ export function ProductCatalogue({
                           size="icon"
                           className="iconbtn"
                           aria-label={"Edit product " + product.code}
-                          disabled={opening}
                           onClick={() => editor(product)}
                         >
                           <Pencil size={17} />

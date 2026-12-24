@@ -151,7 +151,7 @@ The adapter forwards the uploaded file as a raw byte body, preserving the origin
 - POST /api/stores/{storeId}/products — create product from dynamic fields.
 - PUT /api/stores/{storeId}/products/{itemCode} — update product fields.
 - POST /api/products/preview — validates a multipart CSV using the same parser as publishing, returning the first ten rows, dynamic headers and total count.
-- POST /api/stores/{storeId}/products/import — multipart CSV. The Java service forwards raw bytes to Vusion. Individual product forms are converted into CSV by the backend.
+- POST /api/stores/{storeId}/products/import — multipart CSV. The Java service forwards raw bytes to Vusion. Individual product forms are converted into a one-row CSV using the 11 columns and order in the client’s Vusion template. The catalogue still shows extra fields from earlier imports.
 
 JWT sessions use an HttpOnly, SameSite cookie. Public login and registration have bounded per-address and application-wide request limits plus a concurrency limit. The browser binds requests to the authenticated session and resets its workspace when the session changes or expires. The backend verifies the token and loads the current authenticated account once per request. Controllers use that account and enforce the existing store and company access checks. Customer accounts are scoped to their company and optional assigned store; the seeded central administrator manages all companies. Because the client's existing authentication system is not yet confirmed, external identity integration remains a later phase.
 

@@ -290,7 +290,7 @@ textarea { resize: vertical; }
 .notice p { @apply mt-1 text-xs text-current; }
 .notice .iconbtn,.error .iconbtn { @apply ml-auto; }
 .notice.success { background: var(--teal-surface); color: var(--success); border-color: color-mix(in srgb,var(--success) 22%,transparent); }
-.notice.failure,.error { background: color-mix(in srgb,var(--error) 9%,var(--card)); color: var(--error); border-color: color-mix(in srgb,var(--error) 27%,transparent); }
+.error { background: color-mix(in srgb,var(--error) 9%,var(--card)); color: var(--error); border-color: color-mix(in srgb,var(--error) 27%,transparent); }
 .upload-card .error { @apply mx-5 mt-3; }
 
 /* Drawers and dialogs */
@@ -393,6 +393,70 @@ textarea { resize: vertical; }
 
 .audit-reason-cell{min-width:180px;max-width:320px}.audit-reason-cell span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;white-space:normal;overflow-wrap:anywhere;line-height:1.45;color:var(--muted-foreground)}.text-success-count{color:var(--success)}.text-invalid-count{color:var(--error)}.processing-counts{@apply grid grid-cols-3 gap-3 my-4}.processing-counts>div{@apply rounded-lg border bg-muted/40 p-3}.processing-counts small{@apply block text-[11px] text-muted-foreground}.processing-counts strong{@apply mt-2 block text-xl font-semibold tabular-nums}.audit-errors ul{@apply grid gap-2 my-3}.audit-errors li{@apply grid gap-1 rounded-md border p-3 text-xs; border-color:color-mix(in srgb,var(--error) 35%,transparent); background:color-mix(in srgb,var(--error) 6%,var(--card))}.audit-errors li strong{color:var(--error)}.audit-errors li span{overflow-wrap:anywhere}
 
-.notice.pending{background:color-mix(in srgb,var(--warning) 9%,var(--card));border-color:color-mix(in srgb,var(--warning) 27%,transparent);color:var(--warning)}
 
 .table-scroll .audit-table.full{table-layout:fixed;min-width:920px}.table-scroll .audit-table.full th,.table-scroll .audit-table.full td{padding-inline:10px}.table-scroll .audit-table.full th:first-child,.table-scroll .audit-table.full td:first-child{padding-left:16px}.table-scroll .audit-table.full th{white-space:normal;line-height:1.2}.audit-table.full .audit-file{width:20%}.audit-table.full .audit-actor{width:13%}.audit-table.full .audit-status{width:11%}.audit-table.full .audit-total{width:7%}.audit-table.full .audit-valid{width:5%}.audit-table.full .audit-invalid{width:6%}.audit-table.full .audit-reason{width:21%}.audit-table.full .audit-time{width:12%}.audit-table.full .audit-action{width:5%;position:sticky;right:0;background:var(--card);padding-inline:3px!important}.audit-table.full th.audit-action{background:var(--muted)}.audit-table.full .filecell{gap:7px}.audit-table.full .filecell strong{white-space:normal;overflow-wrap:anywhere;line-height:1.35}.audit-table.full .filecell small{white-space:normal}.audit-submitter small{display:block;color:var(--muted-foreground);font-size:11px;margin-top:3px}.audit-table.full .audit-submitter{white-space:normal;overflow-wrap:anywhere}.audit-table.full .audit-reason-cell{min-width:0;max-width:none}.audit-table.full .audit-reason-cell span{-webkit-line-clamp:3}.audit-table.full .audit-action .iconbtn{width:30px;height:30px}.audit-table.full .badge{white-space:normal;line-height:1.2}.audit-table.full .muted{white-space:normal}
+
+@property --csv-clock-fill {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 0%;
+}
+
+.csv-upload-dialog {
+  @apply gap-5 overflow-y-auto;
+  max-height: calc(100dvh - 2rem);
+}
+
+.csv-upload-clock {
+  @apply relative mx-auto grid size-24 place-items-center rounded-full;
+  --csv-clock-fill: 100%;
+  color: var(--warning);
+  background: conic-gradient(currentColor var(--csv-clock-fill), var(--border) 0);
+  transition: --csv-clock-fill 450ms ease-out;
+}
+
+.csv-upload-clock[data-state="waiting"] {
+  --csv-clock-fill: 75%;
+  transition-duration: 7s;
+}
+
+@starting-style {
+  .csv-upload-clock,
+  .csv-upload-clock[data-state="waiting"] {
+    --csv-clock-fill: 0%;
+  }
+}
+
+.csv-upload-clock-face {
+  @apply grid size-20 place-items-center rounded-full bg-background;
+}
+
+.csv-upload-clock[data-state="success"],
+.csv-upload-result[data-state="success"] strong {
+  color: var(--success);
+}
+
+.csv-upload-clock[data-state="failure"],
+.csv-upload-result[data-state="failure"] strong {
+  color: var(--error);
+}
+
+.csv-upload-result[data-state="review"] strong {
+  color: var(--warning);
+}
+
+.csv-upload-result {
+  @apply min-w-0 text-center;
+}
+
+.csv-upload-result strong {
+  @apply text-lg;
+}
+
+.csv-upload-result p {
+  @apply mt-1 whitespace-pre-line break-words text-sm;
+}
+
+.csv-upload-dialog-actions {
+  @apply flex flex-wrap justify-center gap-2;
+}
