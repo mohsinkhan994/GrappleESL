@@ -20,7 +20,7 @@ public class HealthController {
     @GetMapping("/api/health")
     public ResponseEntity<Map<String, String>> health() {
         return ready.get()
-            ? ResponseEntity.ok(Map.of("status", "UP"))
-            : ResponseEntity.status(503).body(Map.of("status", "STARTING"));
+                ? ResponseEntity.ok(Map.of("status", "UP"))
+                : ResponseEntity.status(503).body(Map.of("status", "STARTING"));
     }
 }

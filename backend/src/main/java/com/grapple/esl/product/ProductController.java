@@ -11,17 +11,37 @@ import org.springframework.web.multipart.MultipartFile;
 @RequestMapping("/api/stores/{storeId}/products")
 public class ProductController {
     private final ProductService products;
-    public ProductController(ProductService products) { this.products=products; }
-    @PostMapping(value="/import",consumes="multipart/form-data")
-    public ProductService.Submission upload(@AuthenticationPrincipal UserAccount user,@PathVariable String storeId,
-        @RequestParam("file") MultipartFile file) throws IOException {
-        return products.importFile(user,storeId,file.getOriginalFilename(),file.getBytes(),"csv");
+
+    public ProductController(ProductService products) {
+        this.products = products;
     }
-    public record ProductRequest(Map<String,String> fields) {}
-    @PostMapping public ProductService.Submission create(@AuthenticationPrincipal UserAccount user,@PathVariable String storeId,@RequestBody ProductRequest request) {
-        return products.publishProduct(user,storeId,null,request.fields());
+
+    @PostMapping(value = "/import", consumes = "multipart/form-data")
+    public ProductService.Submission upload(
+            @AuthenticationPrincipal UserAccount user,
+            @PathVariable String storeId,
+            @RequestParam("file") MultipartFile file)
+            throws IOException {
+        return products.importFile(
+                user, storeId, file.getOriginalFilename(), file.getBytes(), "csv");
     }
-    @PutMapping("/{itemCode}") public ProductService.Submission update(@AuthenticationPrincipal UserAccount user,@PathVariable String storeId,@PathVariable String itemCode,@RequestBody ProductRequest request) {
-        return products.publishProduct(user,storeId,itemCode,request.fields());
+
+    public record ProductRequest(Map<String, String> fields) {}
+
+    @PostMapping
+    public ProductService.Submission create(
+            @AuthenticationPrincipal UserAccount user,
+            @PathVariable String storeId,
+            @RequestBody ProductRequest request) {
+        return products.publishProduct(user, storeId, null, request.fields());
+    }
+
+    @PutMapping("/{itemCode}")
+    public ProductService.Submission update(
+            @AuthenticationPrincipal UserAccount user,
+            @PathVariable String storeId,
+            @PathVariable String itemCode,
+            @RequestBody ProductRequest request) {
+        return products.publishProduct(user, storeId, itemCode, request.fields());
     }
 }

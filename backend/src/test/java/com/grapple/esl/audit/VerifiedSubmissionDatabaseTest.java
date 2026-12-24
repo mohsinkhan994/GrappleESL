@@ -23,100 +23,255 @@ import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 import static org.junit.jupiter.api.Assertions.*;
 
-@EnabledIfEnvironmentVariable(named="GRAPPLE_ESL_TEST_DB_URL",matches=".+")
+@EnabledIfEnvironmentVariable(named = "GRAPPLE_ESL_TEST_DB_URL", matches = ".+")
 class VerifiedSubmissionDatabaseTest {
-    @Test void holdsStoreUntilVerifiedAndRecoversUncertainSubmissions() throws Exception {
-        String schema="test_"+UUID.randomUUID().toString().replace("-","");
-        String url=System.getenv("GRAPPLE_ESL_TEST_DB_URL");
-        var ds=new DriverManagerDataSource(url+(url.contains("?")?"&":"?")+"currentSchema="+schema,
-            System.getenv("GRAPPLE_ESL_TEST_DB_USER"),System.getenv("GRAPPLE_ESL_TEST_DB_PASSWORD"));
-        var jdbc=new JdbcTemplate(ds);
-        var flyway=Flyway.configure().dataSource(ds).schemas(schema).defaultSchema(schema).load();
-        Flyway.configure().dataSource(ds).schemas(schema).defaultSchema(schema).target("4").load().migrate();
+    @Test
+    void holdsStoreUntilVerifiedAndRecoversUncertainSubmissions() throws Exception {
+        String schema = "test_" + UUID.randomUUID().toString().replace("-", "");
+        String url = System.getenv("GRAPPLE_ESL_TEST_DB_URL");
+        var ds =
+                new DriverManagerDataSource(
+                        url + (url.contains("?") ? "&" : "?") + "currentSchema=" + schema,
+                        System.getenv("GRAPPLE_ESL_TEST_DB_USER"),
+                        System.getenv("GRAPPLE_ESL_TEST_DB_PASSWORD"));
+        var jdbc = new JdbcTemplate(ds);
+        var flyway = Flyway.configure().dataSource(ds).schemas(schema).defaultSchema(schema).load();
+        Flyway.configure()
+                .dataSource(ds)
+                .schemas(schema)
+                .defaultSchema(schema)
+                .target("4")
+                .load()
+                .migrate();
         try {
-            var json=new ObjectMapper();var tx=new TransactionTemplate(new JdbcTransactionManager(ds));
-            var companies=new CompanyRepository(jdbc);var stores=new StoreRepository(jdbc);var users=new UserRepository(jdbc);
-            var products=new ProductRepository(jdbc,json);var audits=new AuditRepository(jdbc,json);
-            var access=new AccessService(users,stores,companies);var audit=new AuditService(audits,companies);
-            String now="2026-01-01T00:00:00Z";
-            companies.insert(new Company("c","Company",now));
-            Store store=new Store("s","c","Company","Store","https://api-eu.vusion.io/vcloud/v1/stores/s/items/files/data.csv",now);
-            stores.insert(store);products.insert(new Product("s","1",Map.of("Iten Code","1","Price","10","Calories","100"),now));
-            UserAccount admin=new UserAccount("admin","admin@example.test","Admin","A","admin",null,null,"",false,0,0);
-            String legacy=audit.startImport(admin,store,"previous.csv","CSV upload","live");
+            var json = new ObjectMapper();
+            var tx = new TransactionTemplate(new JdbcTransactionManager(ds));
+            var companies = new CompanyRepository(jdbc);
+            var stores = new StoreRepository(jdbc);
+            var users = new UserRepository(jdbc);
+            var products = new ProductRepository(jdbc, json);
+            var audits = new AuditRepository(jdbc, json);
+            var access = new AccessService(users, stores, companies);
+            var audit = new AuditService(audits, companies);
+            String now = "2026-01-01T00:00:00Z";
+            companies.insert(new Company("c", "Company", now));
+            Store store =
+                    new Store(
+                            "s",
+                            "c",
+                            "Company",
+                            "Store",
+                            "https://api-eu.vusion.io/vcloud/v1/stores/s/items/files/data.csv",
+                            now);
+            stores.insert(store);
+            products.insert(
+                    new Product(
+                            "s",
+                            "1",
+                            Map.of("Iten Code", "1", "Price", "10", "Calories", "100"),
+                            now));
+            UserAccount admin =
+                    new UserAccount(
+                            "admin",
+                            "admin@example.test",
+                            "Admin",
+                            "A",
+                            "admin",
+                            null,
+                            null,
+                            "",
+                            false,
+                            0,
+                            0);
+            String legacy = audit.startImport(admin, store, "previous.csv", "CSV upload", "live");
             flyway.migrate();
-            assertEquals("Unknown",audits.find(legacy).orElseThrow().status());
+            assertEquals("Unknown", audits.find(legacy).orElseThrow().status());
             assertNull(audits.find(legacy).orElseThrow().catalogueStatus());
-            assertEquals("10",products.findForStores(List.of("s")).getFirst().data().get("Price"));
-            var config=new VusionProperties("","application/octet-stream","api-eu.vusion.io",3,false);
-            String receipt="{\"correlationId\":\"00000000-0000-4000-8000-000000000001\"}";
-            var reply=new AtomicReference<>(new IntegrationResult("Accepted",200,receipt,"Accepted","live"));
-            var result=new AtomicReference<ImportStatus>();
-            var called=new AtomicInteger();var entered=new CountDownLatch(1);var finish=new CountDownLatch(1);
-            CsvGateway gateway=(target,bytes)->{
-                if(called.incrementAndGet()==1) {
-                    entered.countDown();
-                    try {if(!finish.await(5,TimeUnit.SECONDS)) throw new IllegalStateException("Test timed out");}
-                    catch(InterruptedException ex) {Thread.currentThread().interrupt();throw new IllegalStateException(ex);}
-                }
-                return reply.get();
-            };
-            var monitor=new VusionStatusMonitor(audits,new VusionImportStatusService(config,json){
-                @Override public ImportStatus check(String endpoint,String body) {return result.get();}
-            },products,tx);
-            var service=new ProductService(access,products,new CsvParser(),gateway,audit,audits,tx,config,stores);
-            byte[] csv="Iten Code,Price,calories\n1,20,150\n".getBytes(StandardCharsets.UTF_8);
-            try(var executor=Executors.newSingleThreadExecutor()) {
-                var pending=executor.submit(()->service.importFile(admin,"s","first.csv",csv,"csv"));
+            assertEquals("10", products.findForStores(List.of("s")).getFirst().data().get("Price"));
+            var config =
+                    new VusionProperties(
+                            "", "application/octet-stream", "api-eu.vusion.io", 3, false);
+            String receipt = "{\"correlationId\":\"00000000-0000-4000-8000-000000000001\"}";
+            var reply =
+                    new AtomicReference<>(
+                            new IntegrationResult("Accepted", 200, receipt, "Accepted", "live"));
+            var result = new AtomicReference<ImportStatus>();
+            var called = new AtomicInteger();
+            var entered = new CountDownLatch(1);
+            var finish = new CountDownLatch(1);
+            CsvGateway gateway =
+                    (target, bytes) -> {
+                        if (called.incrementAndGet() == 1) {
+                            entered.countDown();
+                            try {
+                                if (!finish.await(5, TimeUnit.SECONDS))
+                                    throw new IllegalStateException("Test timed out");
+                            } catch (InterruptedException ex) {
+                                Thread.currentThread().interrupt();
+                                throw new IllegalStateException(ex);
+                            }
+                        }
+                        return reply.get();
+                    };
+            var monitor =
+                    new VusionStatusMonitor(
+                            audits,
+                            new VusionImportStatusService(config, json) {
+                                @Override
+                                public ImportStatus check(String endpoint, String body) {
+                                    return result.get();
+                                }
+                            },
+                            products,
+                            tx);
+            var service =
+                    new ProductService(
+                            access,
+                            products,
+                            new CsvParser(),
+                            gateway,
+                            audit,
+                            audits,
+                            tx,
+                            config,
+                            stores);
+            byte[] csv = "Iten Code,Price,calories\n1,20,150\n".getBytes(StandardCharsets.UTF_8);
+            try (var executor = Executors.newSingleThreadExecutor()) {
+                var pending =
+                        executor.submit(
+                                () -> service.importFile(admin, "s", "first.csv", csv, "csv"));
                 try {
-                    assertTrue(entered.await(5,TimeUnit.SECONDS));
-                    assertEquals("Validation failed",service.importFile(admin,"s","overlap.csv",csv,"csv").status());
-                    assertEquals(1,called.get());
-                    assertEquals("10",products.findForStores(List.of("s")).getFirst().data().get("Price"));
-                } finally {finish.countDown();}
-                var accepted=pending.get(5,TimeUnit.SECONDS);
-                assertEquals("pending",audits.find(accepted.id()).orElseThrow().catalogueStatus());
-                assertEquals("10",products.findForStores(List.of("s")).getFirst().data().get("Price"));
-                result.set(status("FINISHED",1,0));monitor.check(accepted.id());
-                assertEquals("applied",audits.find(accepted.id()).orElseThrow().catalogueStatus());
-                assertEquals(Map.of("Iten Code","1","Price","20","Calories","150"),products.findForStores(List.of("s")).getFirst().data());
+                    assertTrue(entered.await(5, TimeUnit.SECONDS));
+                    assertEquals(
+                            "Validation failed",
+                            service.importFile(admin, "s", "overlap.csv", csv, "csv").status());
+                    assertEquals(1, called.get());
+                    assertEquals(
+                            "10",
+                            products.findForStores(List.of("s")).getFirst().data().get("Price"));
+                } finally {
+                    finish.countDown();
+                }
+                var accepted = pending.get(5, TimeUnit.SECONDS);
+                assertEquals("pending", audits.find(accepted.id()).orElseThrow().catalogueStatus());
+                assertEquals(
+                        "10", products.findForStores(List.of("s")).getFirst().data().get("Price"));
+                result.set(status("FINISHED", 1, 0));
+                monitor.check(accepted.id());
+                assertEquals("applied", audits.find(accepted.id()).orElseThrow().catalogueStatus());
+                assertEquals(
+                        Map.of("Iten Code", "1", "Price", "20", "Calories", "150"),
+                        products.findForStores(List.of("s")).getFirst().data());
                 assertTrue(audits.pendingRows(accepted.id()).isEmpty());
-                monitor.check(accepted.id()); // A repeated status lookup cannot reapply an earlier upload.
+                monitor.check(
+                        accepted
+                                .id()); // A repeated status lookup cannot reapply an earlier
+                                        // upload.
             }
-            var rejected=service.importFile(admin,"s","rejected.csv","Iten Code,Price\n1,99\n".getBytes(StandardCharsets.UTF_8),"csv");
-            result.set(status("FAILURE",0,1));monitor.check(rejected.id());
-            assertEquals("unchanged",audits.find(rejected.id()).orElseThrow().catalogueStatus());
-            assertEquals("20",products.findForStores(List.of("s")).getFirst().data().get("Price"));
-            var partial=service.importFile(admin,"s","partial.csv","Iten Code,Price\n1,99\n2,30\n".getBytes(StandardCharsets.UTF_8),"csv");
-            result.set(status("FINISHED",1,1));monitor.check(partial.id());
-            var partialEntry=audits.find(partial.id()).orElseThrow();assertEquals("review",partialEntry.catalogueStatus());
-            assertTrue(audits.hasUnresolved("s"));assertEquals(1,products.findForStores(List.of("s")).size());
-            assertThrows(RuntimeException.class,()->monitor.reconcile(admin,partialEntry,true,"Partial import"));
-            monitor.reconcile(admin,partialEntry,false,"Verified partial result in Manager");assertFalse(audits.hasUnresolved("s"));
-            reply.set(new IntegrationResult("Unknown",null,"","Timeout","live"));
-            var unknown=service.importFile(admin,"s","unknown.csv",csv,"csv");
-            var uncertain=audits.find(unknown.id()).orElseThrow();assertEquals("review",uncertain.catalogueStatus());
-            monitor.reconcile(admin,uncertain,true,"Verified all submitted items in Manager");assertFalse(audits.hasUnresolved("s"));
-            String interrupted=tx.execute(transaction->{
-                products.lockStore("s");String id=audit.startImport(admin,store,"interrupted.csv","CSV upload","live");
-                audits.stage(id,new CsvParser().parse(csv),OffsetDateTime.now().minusMinutes(1));return id;
-            });
-            monitor.checkPending();var stranded=audits.find(interrupted).orElseThrow();
-            assertEquals("Unknown",stranded.status());assertEquals("review",stranded.catalogueStatus());
-            assertTrue(audits.hasUnresolved("s"));monitor.reconcile(admin,stranded,false,"Confirmed file was never received");
+            var rejected =
+                    service.importFile(
+                            admin,
+                            "s",
+                            "rejected.csv",
+                            "Iten Code,Price\n1,99\n".getBytes(StandardCharsets.UTF_8),
+                            "csv");
+            result.set(status("FAILURE", 0, 1));
+            monitor.check(rejected.id());
+            assertEquals("unchanged", audits.find(rejected.id()).orElseThrow().catalogueStatus());
+            assertEquals("20", products.findForStores(List.of("s")).getFirst().data().get("Price"));
+            var partial =
+                    service.importFile(
+                            admin,
+                            "s",
+                            "partial.csv",
+                            "Iten Code,Price\n1,99\n2,30\n".getBytes(StandardCharsets.UTF_8),
+                            "csv");
+            result.set(status("FINISHED", 1, 1));
+            monitor.check(partial.id());
+            var partialEntry = audits.find(partial.id()).orElseThrow();
+            assertEquals("review", partialEntry.catalogueStatus());
+            assertTrue(audits.hasUnresolved("s"));
+            assertEquals(1, products.findForStores(List.of("s")).size());
+            assertThrows(
+                    RuntimeException.class,
+                    () -> monitor.reconcile(admin, partialEntry, true, "Partial import"));
+            monitor.reconcile(admin, partialEntry, false, "Verified partial result in Manager");
             assertFalse(audits.hasUnresolved("s"));
-            reply.set(new IntegrationResult("Accepted",200,receipt,"Accepted","live"));
-            var created=service.publishProduct(admin,"s",null,Map.of("Item Code","3","Price","25"));
-            assertEquals("pending",audits.find(created.id()).orElseThrow().catalogueStatus());
-            assertFalse(products.exists("s","3"));result.set(status("FINISHED",1,0));monitor.check(created.id());
-            assertTrue(products.exists("s","3"));
-            var edited=service.publishProduct(admin,"s","3",Map.of("Item Code","","Price","30"));
-            assertEquals("Accepted",edited.status());monitor.check(edited.id());
-            monitor.check(created.id()); // Rechecking an earlier import must not overwrite the newer edit.
-            assertEquals("30",products.findForStores(List.of("s")).stream().filter(product->product.code().equals("3")).findFirst().orElseThrow().data().get("Price"));
-        } finally {jdbc.execute("DROP SCHEMA "+schema+" CASCADE");}
+            reply.set(new IntegrationResult("Unknown", null, "", "Timeout", "live"));
+            var unknown = service.importFile(admin, "s", "unknown.csv", csv, "csv");
+            var uncertain = audits.find(unknown.id()).orElseThrow();
+            assertEquals("review", uncertain.catalogueStatus());
+            monitor.reconcile(admin, uncertain, true, "Verified all submitted items in Manager");
+            assertFalse(audits.hasUnresolved("s"));
+            String interrupted =
+                    tx.execute(
+                            transaction -> {
+                                products.lockStore("s");
+                                String id =
+                                        audit.startImport(
+                                                admin,
+                                                store,
+                                                "interrupted.csv",
+                                                "CSV upload",
+                                                "live");
+                                audits.stage(
+                                        id,
+                                        new CsvParser().parse(csv),
+                                        OffsetDateTime.now().minusMinutes(1));
+                                return id;
+                            });
+            monitor.checkPending();
+            var stranded = audits.find(interrupted).orElseThrow();
+            assertEquals("Unknown", stranded.status());
+            assertEquals("review", stranded.catalogueStatus());
+            assertTrue(audits.hasUnresolved("s"));
+            monitor.reconcile(admin, stranded, false, "Confirmed file was never received");
+            assertFalse(audits.hasUnresolved("s"));
+            reply.set(new IntegrationResult("Accepted", 200, receipt, "Accepted", "live"));
+            var created =
+                    service.publishProduct(
+                            admin, "s", null, Map.of("Item Code", "3", "Price", "25"));
+            assertEquals("pending", audits.find(created.id()).orElseThrow().catalogueStatus());
+            assertFalse(products.exists("s", "3"));
+            result.set(status("FINISHED", 1, 0));
+            monitor.check(created.id());
+            assertTrue(products.exists("s", "3"));
+            var edited =
+                    service.publishProduct(admin, "s", "3", Map.of("Item Code", "", "Price", "30"));
+            assertEquals("Accepted", edited.status());
+            monitor.check(edited.id());
+            monitor.check(
+                    created
+                            .id()); // Rechecking an earlier import must not overwrite the newer
+                                    // edit.
+            assertEquals(
+                    "30",
+                    products.findForStores(List.of("s")).stream()
+                            .filter(product -> product.code().equals("3"))
+                            .findFirst()
+                            .orElseThrow()
+                            .data()
+                            .get("Price"));
+        } finally {
+            jdbc.execute("DROP SCHEMA " + schema + " CASCADE");
+        }
     }
-    private ImportStatus status(String state,int valid,int invalid) {
-        return new ImportStatus("id","SUCCESS",state,valid+invalid,valid,invalid,0,0,0,0,null,null,null,List.of());
+
+    private ImportStatus status(String state, int valid, int invalid) {
+        return new ImportStatus(
+                "id",
+                "SUCCESS",
+                state,
+                valid + invalid,
+                valid,
+                invalid,
+                0,
+                0,
+                0,
+                0,
+                null,
+                null,
+                null,
+                List.of());
     }
 }

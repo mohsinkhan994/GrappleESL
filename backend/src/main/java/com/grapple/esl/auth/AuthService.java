@@ -13,47 +13,83 @@ import org.springframework.stereotype.Service;
 
 @Service
 public class AuthService {
-    public record Login(UserAccount user,String token) {}
+    public record Login(UserAccount user, String token) {}
+
     private final UserRepository users;
     private final JwtEncoder encoder;
     private final PasswordEncoder passwords;
     private final CompanyRepository companies;
     private final String dummy;
 
-    public AuthService(UserRepository users,JwtEncoder encoder,PasswordEncoder passwords,CompanyRepository companies) {
-        this.users=users;this.encoder=encoder;this.passwords=passwords;this.companies=companies;
-        this.dummy=passwords.encode(UUID.randomUUID().toString());
+    public AuthService(
+            UserRepository users,
+            JwtEncoder encoder,
+            PasswordEncoder passwords,
+            CompanyRepository companies) {
+        this.users = users;
+        this.encoder = encoder;
+        this.passwords = passwords;
+        this.companies = companies;
+        this.dummy = passwords.encode(UUID.randomUUID().toString());
     }
-    public Login login(String email,String password) {
-        UserAccount user=users.findByEmail(email.trim().toLowerCase(Locale.ROOT)).orElse(null);
-        long now=System.currentTimeMillis();
-        if(user==null) { passwords.matches(password,dummy);throw unauthorized(); }
-        boolean inactiveCompany = !user.admin() && !companies.isActive(user.companyId());
-        if(user.lockedUntil()>now || !passwords.matches(password,user.passwordHash())) {
-            if(user.lockedUntil()<=now) users.failed(user.id(),now);
+
+    public Login login(String email, String password) {
+        UserAccount user = users.findByEmail(email.trim().toLowerCase(Locale.ROOT)).orElse(null);
+        long now = System.currentTimeMillis();
+        if (user == null) {
+            passwords.matches(password, dummy);
             throw unauthorized();
         }
-        if(user.disabled()) throw unauthorized();
-        if(inactiveCompany) {
-            String status = companies.find(user.companyId()).map(company -> company.registrationStatus()).orElse("");
-            String message = switch (status) {
-                case "pending" -> "Your company registration is awaiting approval.";
-                case "rejected", "released" -> "Your company registration was rejected. Contact GrappleESL support.";
-                default -> "Your company is suspended. Contact your administrator.";
-            };
+        boolean inactiveCompany = !user.admin() && !companies.isActive(user.companyId());
+        if (user.lockedUntil() > now || !passwords.matches(password, user.passwordHash())) {
+            if (user.lockedUntil() <= now) users.failed(user.id(), now);
+            throw unauthorized();
+        }
+        if (user.disabled()) throw unauthorized();
+        if (inactiveCompany) {
+            String status =
+                    companies
+                            .find(user.companyId())
+                            .map(company -> company.registrationStatus())
+                            .orElse("");
+            String message =
+                    switch (status) {
+                        case "pending" -> "Your company registration is awaiting approval.";
+                        case "rejected", "released" ->
+                                "Your company registration was rejected. Contact GrappleESL support.";
+                        default -> "Your company is suspended. Contact your administrator.";
+                    };
             throw new ApiException(HttpStatus.FORBIDDEN, message);
         }
         users.resetFailures(user.id());
-        Instant issued=Instant.now(), expires=issued.plusSeconds(3600);
-        String id=UUID.randomUUID().toString();
-        JwtClaimsSet claims=JwtClaimsSet.builder().issuer(SecurityConfig.ISSUER).audience(java.util.List.of(SecurityConfig.AUDIENCE))
-            .subject(user.id()).id(id).issuedAt(issued).expiresAt(expires).claim("role",user.role()).build();
-        String token=encoder.encode(JwtEncoderParameters.from(JwsHeader.with(MacAlgorithm.HS256).build(),claims)).getTokenValue();
-        users.createSession(id,user.id(),expires.getEpochSecond());
-        return new Login(user,token);
+        Instant issued = Instant.now(), expires = issued.plusSeconds(3600);
+        String id = UUID.randomUUID().toString();
+        JwtClaimsSet claims =
+                JwtClaimsSet.builder()
+                        .issuer(SecurityConfig.ISSUER)
+                        .audience(java.util.List.of(SecurityConfig.AUDIENCE))
+                        .subject(user.id())
+                        .id(id)
+                        .issuedAt(issued)
+                        .expiresAt(expires)
+                        .claim("role", user.role())
+                        .build();
+        String token =
+                encoder.encode(
+                                JwtEncoderParameters.from(
+                                        JwsHeader.with(MacAlgorithm.HS256).build(), claims))
+                        .getTokenValue();
+        users.createSession(id, user.id(), expires.getEpochSecond());
+        return new Login(user, token);
     }
-    public void logout(UserAccount user,Jwt jwt) {
-        users.revoke(jwt.getId(),user.id());
+
+    public void logout(UserAccount user, Jwt jwt) {
+        users.revoke(jwt.getId(), user.id());
     }
-    private ApiException unauthorized() { return new ApiException(HttpStatus.UNAUTHORIZED,"Invalid email or password. Try again later after repeated failed attempts."); }
+
+    private ApiException unauthorized() {
+        return new ApiException(
+                HttpStatus.UNAUTHORIZED,
+                "Invalid email or password. Try again later after repeated failed attempts.");
+    }
 }
