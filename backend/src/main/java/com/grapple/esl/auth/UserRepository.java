@@ -92,8 +92,37 @@ public class UserRepository {
                 now);
     }
 
-    public void resetFailures(String id) {
-        jdbc.update("UPDATE users SET failed_attempts=0,locked_until=0 WHERE id=?", id);
+    public boolean resetFailuresForLogin(String id, String expectedHash) {
+        return jdbc.update(
+                        """
+                UPDATE users SET failed_attempts=0, locked_until=0
+                WHERE id=? AND password_hash=? AND NOT disabled
+                """,
+                        id,
+                        expectedHash)
+                == 1;
+    }
+
+    public boolean replacePassword(String id, String expectedHash, String newHash) {
+        return jdbc.update(
+                        """
+                UPDATE users SET password_hash=?, failed_attempts=0, locked_until=0
+                WHERE id=? AND password_hash=? AND NOT disabled
+                """,
+                        newHash,
+                        id,
+                        expectedHash)
+                == 1;
+    }
+
+    public void lockForInitialAdmin() {
+        jdbc.execute("LOCK TABLE users IN SHARE ROW EXCLUSIVE MODE");
+    }
+
+    public boolean hasSuperAdmin() {
+        return Boolean.TRUE.equals(
+                jdbc.queryForObject(
+                        "SELECT EXISTS(SELECT 1 FROM users WHERE role='admin')", Boolean.class));
     }
 
     public void createSession(String id, String user, long expires) {

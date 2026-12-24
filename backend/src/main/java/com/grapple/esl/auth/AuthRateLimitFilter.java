@@ -14,6 +14,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 final class AuthRateLimitFilter extends OncePerRequestFilter {
     private final Clock clock;
     private final Window login = new Window(30, 120);
+    private final Window passwordChange = new Window(10, 60);
     private final Window registration = new Window(5, 30);
     private final Semaphore concurrent = new Semaphore(4);
 
@@ -29,6 +30,7 @@ final class AuthRateLimitFilter extends OncePerRequestFilter {
                 switch (request.getServletPath()) {
                     case "/api/auth/login" -> login;
                     case "/api/auth/register" -> registration;
+                    case "/api/auth/password" -> passwordChange;
                     default -> null;
                 };
         if (limiter == null || !"POST".equals(request.getMethod())) {

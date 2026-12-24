@@ -22,7 +22,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 
 @Component
-@Profile("local")
+@Profile("local & !prod & !provision-admin")
 public class LocalBootstrap implements ApplicationRunner {
     record LegacyData(
             List<Company> companies,

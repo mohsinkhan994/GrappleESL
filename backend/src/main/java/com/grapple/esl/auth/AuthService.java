@@ -10,6 +10,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.*;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class AuthService {
@@ -33,6 +34,7 @@ public class AuthService {
         this.dummy = passwords.encode(UUID.randomUUID().toString());
     }
 
+    @Transactional(noRollbackFor = ApiException.class)
     public Login login(String email, String password) {
         UserAccount user = users.findByEmail(email.trim().toLowerCase(Locale.ROOT)).orElse(null);
         long now = System.currentTimeMillis();
@@ -61,7 +63,9 @@ public class AuthService {
                     };
             throw new ApiException(HttpStatus.FORBIDDEN, message);
         }
-        users.resetFailures(user.id());
+        if (!users.resetFailuresForLogin(user.id(), user.passwordHash())) {
+            throw unauthorized();
+        }
         Instant issued = Instant.now(), expires = issued.plusSeconds(3600);
         String id = UUID.randomUUID().toString();
         JwtClaimsSet claims =
@@ -81,6 +85,26 @@ public class AuthService {
                         .getTokenValue();
         users.createSession(id, user.id(), expires.getEpochSecond());
         return new Login(user, token);
+    }
+
+    @Transactional
+    public void changePassword(UserAccount account, String currentPassword, String newPassword) {
+        UserAccount current = users.find(account.id()).orElseThrow(ApiException::forbidden);
+        if (current.disabled()) throw ApiException.forbidden();
+        if (!passwords.matches(currentPassword, current.passwordHash())) {
+            throw ApiException.badRequest("Current password is incorrect.");
+        }
+        if (currentPassword.equals(newPassword)) {
+            throw ApiException.badRequest(
+                    "Choose a password different from your current password.");
+        }
+
+        String newHash = passwords.encode(newPassword);
+        if (!users.replacePassword(current.id(), current.passwordHash(), newHash)) {
+            throw new ApiException(
+                    HttpStatus.CONFLICT, "Your account changed. Please sign in again.");
+        }
+        users.revokeUserSessions(current.id());
     }
 
     public void logout(UserAccount user, Jwt jwt) {

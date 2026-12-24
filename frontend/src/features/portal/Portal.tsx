@@ -7,6 +7,7 @@ import {
   CircleAlert,
   ClipboardList,
   LayoutDashboard,
+  KeyRound,
   LogOut,
   Monitor,
   Package,
@@ -38,6 +39,7 @@ import {
 } from "@/shared/types";
 import { UserManagement } from "@/features/admin/UserManagement";
 import { LoginForm } from "@/features/auth/LoginForm";
+import { PasswordChangeDialog } from "@/features/auth/PasswordChangeDialog";
 import { Overview } from "@/features/dashboard/Overview";
 import { ProductCatalogue } from "@/features/products/ProductCatalogue";
 import { ProductEditDialog } from "@/features/products/ProductEditDialog";
@@ -97,6 +99,8 @@ function PortalSession({ reset }: { reset: () => void }) {
     [detail, setDetail] = useState<Audit | null>(null),
     [notice, setNotice] = useState<Submission>(),
     [drag, setDrag] = useState(false);
+  const [passwordDialogOpen, setPasswordDialogOpen] = useState(false);
+  const passwordButton = useRef<HTMLButtonElement>(null);
   const previewRequest = useRef(0);
   const inputRef = useRef<HTMLInputElement>(null);
   const mounted = useRef(true);
@@ -456,6 +460,17 @@ function PortalSession({ reset }: { reset: () => void }) {
               </span>
             </div>
             <Button
+              ref={passwordButton}
+              variant="ghost"
+              size="icon"
+              className="iconbtn"
+              aria-label="Change password"
+              title="Change password"
+              onClick={() => setPasswordDialogOpen(true)}
+            >
+              <KeyRound size={17} />
+            </Button>
+            <Button
               variant="outline"
               className="secondary logout-button"
               onClick={logout}
@@ -597,6 +612,18 @@ function PortalSession({ reset }: { reset: () => void }) {
           blocked={blockedFor(edit.store)}
           configured={Boolean(publishableStores.find((store) => store.id === edit.store)?.apiUrl)}
           submit={publishProduct}
+        />
+      )}
+      {passwordDialogOpen && (
+        <PasswordChangeDialog
+          triggerRef={passwordButton}
+          onClose={() => setPasswordDialogOpen(false)}
+          onChanged={() => {
+            if (mounted.current) {
+              announceSessionChange();
+              reset();
+            }
+          }}
         />
       )}
       {currentDetail && (

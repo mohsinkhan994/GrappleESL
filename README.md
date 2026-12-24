@@ -135,6 +135,7 @@ The adapter forwards the uploaded file as a raw byte body, preserving the origin
 
 - POST /api/auth/login
 - POST /api/auth/logout
+- POST /api/auth/password — change your password using your current password and end all sessions.
 - POST /api/audit/{id}/reconcile — record manual verification or release an uncertain product submission.
 - GET /api/workspace?compact=true — account, companies and stores without full catalogue or history (the original `/api/workspace` response remains compatible).
 - GET /api/workspace/overview?zone=Asia/Qatar — dashboard totals, seven-day activity and recent logs.
@@ -154,9 +155,25 @@ The adapter forwards the uploaded file as a raw byte body, preserving the origin
 
 JWT sessions use an HttpOnly, SameSite cookie. Public login and registration have bounded per-address and application-wide request limits plus a concurrency limit. The browser binds requests to the authenticated session and resets its workspace when the session changes or expires. The backend verifies the token and loads the current authenticated account once per request. Controllers use that account and enforce the existing store and company access checks. Customer accounts are scoped to their company and optional assigned store; the seeded central administrator manages all companies. Because the client's existing authentication system is not yet confirmed, external identity integration remains a later phase.
 
-## Database and production direction
+## Production deployment
 
-Both local and production profiles use PostgreSQL. The production database connection is configured through GRAPPLE_ESL_DB_URL, GRAPPLE_ESL_DB_USER and GRAPPLE_ESL_DB_PASSWORD. Set GRAPPLE_ESL_JWT_SECRET in production and provision authorized users before exposing the service. Production cookies require HTTPS. Set `GRAPPLE_ESL_PUBLIC_ORIGIN` to the actual HTTPS frontend origin (without a path) when using a reverse proxy. Restrict `GRAPPLE_ESL_TRUSTED_PROXIES` to the deployment’s trusted proxy addresses or CIDRs; the ingress must replace client-supplied forwarding headers with genuine values and the backend should only be reachable through the ingress. For multiple backend replicas use shared ingress rate limits. Secrets and local data are ignored by Git.
+Use `compose.prod.yaml` on the client server. It runs Spring Boot with the `prod` profile, uses a dedicated PostgreSQL volume, and publishes only the frontend on loopback. Keep `compose.yaml` for local development and its demo data.
+
+1. Copy `.env.example` to `.env.production`. Set a new PostgreSQL password, a JWT secret of at least 32 bytes, and `GRAPPLE_ESL_PUBLIC_ORIGIN` to the public frontend HTTPS origin without a path. Configure the shared Vusion key if publishing is required.
+2. Set `GRAPPLE_ESL_INITIAL_ADMIN_NAME` and `GRAPPLE_ESL_INITIAL_ADMIN_EMAIL` in `.env.production`. Store the initial password (12–128 characters) in a private file and set `GRAPPLE_ESL_INITIAL_ADMIN_PASSWORD_FILE` to its path. Keep the parent directory private and make the file readable by the setup container's UID 10001. The default path is `./.env.bootstrap-password`.
+3. Run the provisioning job, then start the application.
+
+   ```bash
+   docker compose --env-file .env.production -f compose.prod.yaml run --build --rm admin-setup
+   docker compose --env-file .env.production -f compose.prod.yaml up -d --build
+   ```
+
+4. Once setup succeeds, remove the initial password file and the three initial-admin settings from `.env.production`. The setup job exits after provisioning. Rerunning it keeps the existing Super Admin and their password.
+5. Configure the host's HTTPS reverse proxy to forward the frontend origin to `127.0.0.1:8895` (or your configured frontend port), preserving the public Host. Review `GRAPPLE_ESL_TRUSTED_PROXIES` for the deployment. Enable shared ingress rate limits if running multiple backend replicas.
+
+Users can open **Change password** from the key icon in their account header. Saving requires their current password, signs them out, and revokes their sessions on other devices. Password changes are outside the product activity log.
+
+For a deployment without Compose, set `GRAPPLE_ESL_DB_URL`, `GRAPPLE_ESL_DB_USER` and `GRAPPLE_ESL_DB_PASSWORD`. Run the same application once with the `prod,provision-admin` profiles and the initial-admin settings, then run it normally with `prod`.
 
 ## Checks
 
@@ -168,6 +185,6 @@ npm --prefix frontend test
 
 The normal UI loads 50 products or audit records per page (API pages are capped at 200). Search and sort are applied across the selected dataset, while dynamic columns cover all products in that scope. Product batches load existing product records together and perform batched upserts within the existing verified-submission transaction. Natural numeric sorting uses PostgreSQL ICU collation, supported by the Compose PostgreSQL 17 image. Explicit CSV exports retrieve the complete selected or filtered data; ordinary navigation and polling do not retrieve the full history.
 
-The opt-in PostgreSQL submission, security and catalogue tests run against a separate test database using `GRAPPLE_ESL_TEST_DB_URL`, `GRAPPLE_ESL_TEST_DB_USER` and `GRAPPLE_ESL_TEST_DB_PASSWORD` and an isolated schema. The Vusion adapter tests use an HTTP stub on loopback to verify the POST method, exact CSV bytes, subscription-key header, store-specific URLs and response capture. No test uploads reach VusionCloud.
+The PostgreSQL submission, security, catalogue and production workflow tests run against a separate test database using `GRAPPLE_ESL_TEST_DB_URL`, `GRAPPLE_ESL_TEST_DB_USER` and `GRAPPLE_ESL_TEST_DB_PASSWORD` and isolated schemas. [GitHub Actions](.github/workflows/ci.yml) supplies PostgreSQL 17 and checks the frontend build and tests on pushes and pull requests. The Vusion adapter and production workflow tests use an HTTP stub on loopback to verify the POST method, exact CSV bytes, subscription-key header, store-specific URLs and response capture. No test uploads reach VusionCloud.
 
 The committed CSV fixtures are synthetic. Client-provided CSV files, actual store URLs and original client-specific requirements are kept in the ignored backend/.local directory when available.

@@ -1,0 +1,80 @@
+name: grappleesl-production
+
+x-backend: &backend
+  build:
+    context: ./backend
+  image: grappleesl-backend:production
+  depends_on:
+    postgres:
+      condition: service_healthy
+
+x-backend-environment: &backend-environment
+  GRAPPLE_ESL_DB_URL: "jdbc:postgresql://postgres:5432/${GRAPPLE_ESL_DB_NAME:-grappleesl}"
+  GRAPPLE_ESL_DB_USER: "${GRAPPLE_ESL_DB_USER:-grappleesl}"
+  GRAPPLE_ESL_DB_PASSWORD: "${GRAPPLE_ESL_DB_PASSWORD:?Set GRAPPLE_ESL_DB_PASSWORD}"
+  GRAPPLE_ESL_JWT_SECRET: "${GRAPPLE_ESL_JWT_SECRET:?Set GRAPPLE_ESL_JWT_SECRET}"
+  GRAPPLE_ESL_PUBLIC_ORIGIN: "${GRAPPLE_ESL_PUBLIC_ORIGIN:?Set the public HTTPS origin}"
+  GRAPPLE_ESL_VUSION_API_KEY: "${GRAPPLE_ESL_VUSION_API_KEY:-}"
+  GRAPPLE_ESL_VUSION_CONTENT_TYPE: "${GRAPPLE_ESL_VUSION_CONTENT_TYPE:-application/octet-stream}"
+  GRAPPLE_ESL_VUSION_HOST: "${GRAPPLE_ESL_VUSION_HOST:-api-eu.vusion.io}"
+  GRAPPLE_ESL_VUSION_TIMEOUT: "${GRAPPLE_ESL_VUSION_TIMEOUT:-30}"
+  GRAPPLE_ESL_TRUSTED_PROXIES: "${GRAPPLE_ESL_TRUSTED_PROXIES:-10.0.0.0/8,192.168.0.0/16,172.16.0.0/12,127.0.0.0/8,::1/128,fc00::/7}"
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: "${GRAPPLE_ESL_DB_NAME:-grappleesl}"
+      POSTGRES_USER: "${GRAPPLE_ESL_DB_USER:-grappleesl}"
+      POSTGRES_PASSWORD: "${GRAPPLE_ESL_DB_PASSWORD:?Set GRAPPLE_ESL_DB_PASSWORD}"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  backend:
+    <<: *backend
+    restart: unless-stopped
+    environment:
+      <<: *backend-environment
+      SPRING_PROFILES_ACTIVE: prod
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "--max-time", "3", "http://127.0.0.1:8080/api/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+  frontend:
+    build:
+      context: ./frontend
+    image: grappleesl-frontend:production
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${GRAPPLE_ESL_FRONTEND_PORT:-8895}:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+
+  admin-setup:
+    <<: *backend
+    profiles: ["setup"]
+    environment:
+      <<: *backend-environment
+      SPRING_PROFILES_ACTIVE: prod,provision-admin
+      GRAPPLE_ESL_INITIAL_ADMIN_NAME: "${GRAPPLE_ESL_INITIAL_ADMIN_NAME:-}"
+      GRAPPLE_ESL_INITIAL_ADMIN_EMAIL: "${GRAPPLE_ESL_INITIAL_ADMIN_EMAIL:-}"
+      GRAPPLE_ESL_INITIAL_ADMIN_PASSWORD_FILE: /run/secrets/initial_admin_password
+    secrets:
+      - initial_admin_password
+
+volumes:
+  postgres-data:
+
+secrets:
+  initial_admin_password:
+    file: "${GRAPPLE_ESL_INITIAL_ADMIN_PASSWORD_FILE:-./.env.bootstrap-password}"

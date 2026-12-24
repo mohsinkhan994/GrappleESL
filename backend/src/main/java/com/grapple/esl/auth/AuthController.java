@@ -19,6 +19,10 @@ public class AuthController {
             @NotBlank @Email @Size(max = 254) String email,
             @NotBlank @Size(max = 1024) String password) {}
 
+    public record PasswordChangeRequest(
+            @NotBlank @Size(max = 1024) String currentPassword,
+            @NotBlank @Size(min = 12, max = 128) String newPassword) {}
+
     private final AuthService auth;
     private final RegistrationService registrations;
     private final boolean secureCookies;
@@ -66,6 +70,17 @@ public class AuthController {
             JwtAuthenticationToken authentication,
             HttpServletRequest http) {
         auth.logout(user, authentication.getToken());
+        return ResponseEntity.noContent()
+                .header(HttpHeaders.SET_COOKIE, cookie("", 0, http).toString())
+                .build();
+    }
+
+    @PostMapping("/password")
+    public ResponseEntity<Void> changePassword(
+            @AuthenticationPrincipal UserAccount account,
+            @Valid @RequestBody PasswordChangeRequest request,
+            HttpServletRequest http) {
+        auth.changePassword(account, request.currentPassword(), request.newPassword());
         return ResponseEntity.noContent()
                 .header(HttpHeaders.SET_COOKIE, cookie("", 0, http).toString())
                 .build();
