@@ -1,3 +1,4 @@
+import { useLanguage } from "@/shared/i18n/LanguageProvider";
 import {
   Table,
   TableHeader,
@@ -28,30 +29,33 @@ export function AuditTable({
   navigate: (view: string) => void;
   setDetail: (log: Audit) => void;
 }) {
+  const { t, language } = useLanguage();
   return (
     <div className="table-scroll">
       <Table className={compact ? "audit-table compact" : "audit-table full"}>
         <TableHeader>
           <TableRow>
-            <TableHead className="audit-file">FILE / ACTION</TableHead>
-            {admin && compact && <TableHead>CUSTOMER</TableHead>}
-            <TableHead className="audit-actor">SUBMITTED BY</TableHead>
-            <TableHead className="audit-status">STATUS</TableHead>
-            <TableHead className="audit-total">{compact ? "VALID LINES" : "TOTAL LINES"}</TableHead>
+            <TableHead className="audit-file">{t("FILE / ACTION")}</TableHead>
+            {admin && compact && <TableHead>{t("CUSTOMER")}</TableHead>}
+            <TableHead className="audit-actor">{t("SUBMITTED BY")}</TableHead>
+            <TableHead className="audit-status">{t("STATUS")}</TableHead>
+            <TableHead className="audit-total">
+              {compact ? t("VALID LINES") : t("TOTAL LINES")}
+            </TableHead>
             {!compact && (
               <>
-                <TableHead className="audit-valid">VALID</TableHead>
-                <TableHead className="audit-invalid">INVALID</TableHead>
-                <TableHead className="audit-reason">REJECTION REASON</TableHead>
+                <TableHead className="audit-valid">{t("VALID")}</TableHead>
+                <TableHead className="audit-invalid">{t("INVALID")}</TableHead>
+                <TableHead className="audit-reason">{t("REJECTION REASON")}</TableHead>
               </>
             )}
-            <TableHead className="audit-time">SUBMITTED AT</TableHead>
+            <TableHead className="audit-time">{t("SUBMITTED AT")}</TableHead>
             <TableHead className="audit-action" />
           </TableRow>
         </TableHeader>
         <TableBody>
           {logs.map((log) => {
-            const reason = rejectionReason(log);
+            const reason = rejectionReason(log, t);
             return (
               <TableRow key={log.id}>
                 <TableCell>
@@ -62,8 +66,8 @@ export function AuditTable({
                     <div>
                       <strong title={log.filename}>{log.filename}</strong>
                       <small>
-                        {log.source}
-                        {log.mode === "mock" ? " · Previous simulation" : ""}
+                        {t(log.source)}
+                        {log.mode === "mock" ? " " + t("· Previous simulation") : ""}
                       </small>
                     </div>
                   </div>
@@ -83,7 +87,7 @@ export function AuditTable({
                         className="block text-muted-foreground"
                         title={log.catalogueNote ?? undefined}
                       >
-                        {catalogueLabels[log.catalogueStatus]}
+                        {t(catalogueLabels[log.catalogueStatus])}
                       </small>
                     )}
                   </div>
@@ -106,16 +110,16 @@ export function AuditTable({
                     </TableCell>
                   </>
                 )}
-                <TableCell className="muted">{fmt(log.created)}</TableCell>
+                <TableCell className="muted">{fmt(log.created, language)}</TableCell>
                 <TableCell className="audit-action">
                   <Button
                     variant="ghost"
                     size="icon"
                     className="iconbtn"
-                    title="View log details"
+                    title={t("View log details")}
                     onClick={() => setDetail(log)}
                   >
-                    <ChevronRight size={18} />
+                    <ChevronRight size={18} className="rtl:rotate-180" />
                   </Button>
                 </TableCell>
               </TableRow>
@@ -126,15 +130,15 @@ export function AuditTable({
       {!logs.length && (
         <div className="empty">
           <ClipboardList size={32} />
-          <h3>No activity yet</h3>
+          <h3>{t("No activity yet")}</h3>
           <p>
             {compact
-              ? "Your latest submissions will appear here."
-              : "No submissions match the current filters."}
+              ? t("Your latest submissions will appear here.")
+              : t("No submissions match the current filters.")}
           </p>
           {!admin && canPublish && (
             <Button variant="outline" className="secondary" onClick={() => navigate("CSV upload")}>
-              Upload a CSV
+              {t("Upload a CSV")}
             </Button>
           )}
         </div>

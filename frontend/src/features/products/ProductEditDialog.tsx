@@ -1,3 +1,4 @@
+import { useLanguage } from "@/shared/i18n/LanguageProvider";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import {
@@ -19,6 +20,7 @@ type Props = {
   submit: (product: Product) => void;
 };
 export function ProductEditDialog({ edit, setEdit, busy, configured, blocked, submit }: Props) {
+  const { t } = useLanguage();
   const headers = Object.keys(edit.data),
     creating = !edit.code,
     code = getField(edit.data, itemCodeColumn);
@@ -34,9 +36,9 @@ export function ProductEditDialog({ edit, setEdit, busy, configured, blocked, su
     >
       <SheetContent className="sheet-panel">
         <SheetHeader>
-          <SheetTitle>{creating ? "Create product" : "Edit product"}</SheetTitle>
+          <SheetTitle>{creating ? t("Create product") : t("Edit product")}</SheetTitle>
           <SheetDescription>
-            {creating ? "New item" : "Item " + edit.code} · {edit.store}
+            {creating ? t("New item") : t("Item {code}", { code: edit.code })} · {edit.store}
           </SheetDescription>
         </SheetHeader>
         <form
@@ -52,7 +54,7 @@ export function ProductEditDialog({ edit, setEdit, busy, configured, blocked, su
                 key={header}
                 className={header === "Allergens" || header === "Gluten Free" ? "full" : ""}
               >
-                {header}
+                {t(header)}
                 <Input
                   required={header === itemCodeColumn}
                   disabled={!creating && header === itemCodeColumn}
@@ -66,10 +68,12 @@ export function ProductEditDialog({ edit, setEdit, busy, configured, blocked, su
           </div>
           {!configured && (
             <p className="error">
-              The company must be active and the store must have an API URL before publishing.
+              {t(
+                "The company must be active and the store must have an API URL before publishing.",
+              )}
             </p>
           )}
-          {blocked && <p className="error">{blocked}</p>}
+          {blocked && <p className="error">{t(blocked)}</p>}
           <div className="modal-actions">
             <Button
               type="button"
@@ -77,10 +81,10 @@ export function ProductEditDialog({ edit, setEdit, busy, configured, blocked, su
               className="secondary"
               onClick={() => setEdit(null)}
             >
-              Cancel
+              {t("Cancel")}
             </Button>
             <Button className="primary" disabled={busy || !configured || !code.trim() || !!blocked}>
-              {busy ? "Publishing..." : "Publish to Vusion"}
+              {busy ? t("Publishing...") : t("Publish to Vusion")}
             </Button>
           </div>
         </form>

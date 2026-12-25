@@ -1,3 +1,4 @@
+import { useLanguage } from "@/shared/i18n/LanguageProvider";
 import { Moon, Sun } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
@@ -11,7 +12,8 @@ export function ThemeButton({
   toggle: () => void;
   className?: string;
 }) {
-  const label = theme === "dark" ? "Switch to light mode" : "Switch to dark mode";
+  const { t } = useLanguage();
+  const label = t(theme === "dark" ? "Switch to light mode" : "Switch to dark mode");
   return (
     <Button
       variant="ghost"

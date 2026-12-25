@@ -1,3 +1,4 @@
+import { useLanguage } from "@/shared/i18n/LanguageProvider";
 import {
   Sheet,
   SheetContent,
@@ -70,6 +71,7 @@ function companyStatus(company: Company) {
           : "suspended";
 }
 function CompanyStatus({ company }: { company: Company }) {
+  const { t } = useLanguage();
   const status = companyStatus(company);
   const labels = {
     pending: "Pending approval",
@@ -84,7 +86,7 @@ function CompanyStatus({ company }: { company: Company }) {
       className={`badge ${status === "active" ? "green" : status === "pending" ? "orange" : "red"}`}
     >
       <span />
-      {labels[status]}
+      {t(labels[status])}
     </Badge>
   );
 }
@@ -102,6 +104,7 @@ function CompanyForm({
   close: () => void;
   error: string;
 }) {
+  const { t } = useLanguage();
   const [values, setValues] = useState(() => initialValues(company));
   async function save(event: React.FormEvent) {
     event.preventDefault();
@@ -113,7 +116,7 @@ function CompanyForm({
     const type = "type" in field ? field.type : "text";
     return (
       <label key={field.key} className={"wide" in field ? "full" : ""}>
-        {field.label}
+        {t(field.label)}
         {"required" in field && <span className="required-mark"> *</span>}
         {"wide" in field ? (
           <Textarea
@@ -153,13 +156,13 @@ function CompanyForm({
     >
       <SheetContent className="sheet-panel">
         <SheetHeader>
-          <SheetTitle>{company ? "Edit company" : "Register company"}</SheetTitle>
+          <SheetTitle>{company ? t("Edit company") : t("Register company")}</SheetTitle>
           <SheetDescription>
-            Enter the details from the company’s Qatar registration records.
+            {t("Enter the details from the company’s Qatar registration records.")}
           </SheetDescription>
         </SheetHeader>
         <form className="sheet-content-body" onSubmit={save}>
-          <h3 className="company-form-heading">Commercial registration</h3>
+          <h3 className="company-form-heading">{t("Commercial registration")}</h3>
           <div className="edit-grid">{registrationFields.map(input)}</div>
           <datalist id="company-legal-forms">
             <option value="Limited liability company (W.L.L.)" />
@@ -170,22 +173,24 @@ function CompanyForm({
             <option value="Public shareholding company" />
             <option value="Foreign company branch" />
           </datalist>
-          <h3 className="company-form-heading">Address and contact details</h3>
+          <h3 className="company-form-heading">{t("Address and contact details")}</h3>
           <div className="edit-grid">{contactFields.map(input)}</div>
           <p className="settings-note">
-            The trade name is required. Registration details can be completed during onboarding.
+            {t(
+              "The trade name is required. Registration details can be completed during onboarding.",
+            )}
           </p>
           {error && (
             <div role="alert" className="error">
-              {error}
+              {t(error)}
             </div>
           )}
           <div className="modal-actions">
             <Button type="button" variant="outline" className="secondary" onClick={close}>
-              Cancel
+              {t("Cancel")}
             </Button>
             <Button className="primary" disabled={busy}>
-              {busy ? "Saving…" : company ? "Save changes" : "Register company"}
+              {busy ? t("Saving…") : company ? t("Save changes") : t("Register company")}
             </Button>
           </div>
         </form>
@@ -203,6 +208,7 @@ function CompanyDetails({
   data: Snapshot;
   close: () => void;
 }) {
+  const { t, language } = useLanguage();
   const stores = data.stores.filter((store) => store.companyId === company.id);
   return (
     <Sheet
@@ -214,27 +220,27 @@ function CompanyDetails({
       <SheetContent className="sheet-panel">
         <SheetHeader>
           <SheetTitle>{company.name}</SheetTitle>
-          <SheetDescription>Company registration details</SheetDescription>
+          <SheetDescription>{t("Company registration details")}</SheetDescription>
         </SheetHeader>
         <div className="sheet-content-body detail">
           <CompanyStatus company={company} />
           <dl>
             {fields.map(({ key, label }) => (
               <div key={key}>
-                <dt>{label}</dt>
+                <dt>{t(label)}</dt>
                 <dd>{company[key] ?? "—"}</dd>
               </div>
             ))}
             <div>
-              <dt>Created</dt>
-              <dd>{fmt(company.created)}</dd>
+              <dt>{t("Created")}</dt>
+              <dd>{fmt(company.created, language)}</dd>
             </div>
             <div>
-              <dt>Last updated</dt>
-              <dd>{fmt(company.updated)}</dd>
+              <dt>{t("Last updated")}</dt>
+              <dd>{fmt(company.updated, language)}</dd>
             </div>
           </dl>
-          <h3 className="company-form-heading">Stores ({stores.length})</h3>
+          <h3 className="company-form-heading">{t("{count} stores", { count: stores.length })}</h3>
           {stores.length ? (
             <ul className="company-store-list">
               {stores.map((store) => (
@@ -245,10 +251,10 @@ function CompanyDetails({
               ))}
             </ul>
           ) : (
-            <p className="settings-note">No stores registered.</p>
+            <p className="settings-note">{t("No stores registered.")}</p>
           )}
           <Button variant="outline" className="secondary wide" onClick={close}>
-            Close
+            {t("Close")}
           </Button>
         </div>
       </SheetContent>
@@ -267,6 +273,7 @@ export function CompanyManagement({
   mutate: Mutation;
   error: string;
 }) {
+  const { t } = useLanguage();
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("all");
   const [form, setForm] = useState<{ company: Company | null } | null>(null);
@@ -300,7 +307,9 @@ export function CompanyManagement({
         active: next,
       })
     ) {
-      setSuccess(`${statusCompany.name} ${next ? "activated" : "deactivated"}.`);
+      setSuccess(
+        t(next ? "{name} activated." : "{name} deactivated.", { name: statusCompany.name }),
+      );
       setStatusCompany(null);
     }
   }
@@ -311,7 +320,12 @@ export function CompanyManagement({
         decision: review.decision,
       })
     ) {
-      setSuccess(`${review.company.name} registration ${review.decision}.`);
+      const messages = {
+        approved: "{name} registration approved.",
+        rejected: "{name} registration rejected.",
+        released: "{name} registration released.",
+      };
+      setSuccess(t(messages[review.decision], { name: review.company.name }));
       setReview(null);
     }
   }
@@ -319,8 +333,8 @@ export function CompanyManagement({
     <>
       <section className="heading">
         <div>
-          <h1>Companies</h1>
-          <p>Register companies, manage their details and control access to GrappleESL.</p>
+          <h1>{t("Companies")}</h1>
+          <p>{t("Register companies, manage their details and control access to GrappleESL.")}</p>
         </div>
         <Button
           className="primary"
@@ -329,19 +343,19 @@ export function CompanyManagement({
             setSuccess("");
           }}
         >
-          <Plus size={19} /> Register company
+          <Plus size={19} /> {t("Register company")}
         </Button>
       </section>
       {success && (
         <div className="notice success">
           <CircleCheck size={19} />
-          <div>{success}</div>
+          <div>{t(success)}</div>
           <Button
             variant="ghost"
             size="icon"
             className="iconbtn"
             onClick={() => setSuccess("")}
-            aria-label="Dismiss"
+            aria-label={t("Dismiss")}
           >
             <X size={17} />
           </Button>
@@ -349,15 +363,15 @@ export function CompanyManagement({
       )}
       <div className="company-summary">
         <div>
-          <small>Total companies</small>
+          <small>{t("Total companies")}</small>
           <strong>{data.companies.length}</strong>
         </div>
         <div>
-          <small>Active</small>
+          <small>{t("Active")}</small>
           <strong>{active}</strong>
         </div>
         <div>
-          <small>Pending approval</small>
+          <small>{t("Pending approval")}</small>
           <strong>{pending}</strong>
         </div>
       </div>
@@ -365,44 +379,44 @@ export function CompanyManagement({
         <div className="card-title">
           <div>
             <h2>
-              Company directory <span className="count">{filtered.length}</span>
+              {t("Company directory")} <span className="count">{filtered.length}</span>
             </h2>
-            <p>Commercial registration and access status</p>
+            <p>{t("Commercial registration and access status")}</p>
           </div>
         </div>
         <div className="filters">
           <label className="search">
             <Search size={18} />
             <Input
-              aria-label="Search companies"
-              placeholder="Search name or CR number…"
+              aria-label={t("Search companies")}
+              placeholder={t("Search name or CR number…")}
               value={search}
               onChange={(event) => setSearch(event.target.value)}
             />
           </label>
           <select
-            aria-label="Company status"
+            aria-label={t("Company status")}
             value={status}
             onChange={(event) => setStatus(event.target.value)}
           >
-            <option value="all">All statuses</option>
-            <option value="active">Active</option>
-            <option value="pending">Pending approval</option>
-            <option value="rejected">Rejected</option>
-            <option value="released">Released</option>
-            <option value="suspended">Suspended</option>
+            <option value="all">{t("All statuses")}</option>
+            <option value="active">{t("Active")}</option>
+            <option value="pending">{t("Pending approval")}</option>
+            <option value="rejected">{t("Rejected")}</option>
+            <option value="released">{t("Released")}</option>
+            <option value="suspended">{t("Suspended")}</option>
           </select>
         </div>
         <div className="table-scroll">
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>COMPANY</TableHead>
-                <TableHead>CR NUMBER</TableHead>
-                <TableHead>LEGAL FORM</TableHead>
-                <TableHead>STORES</TableHead>
-                <TableHead>STATUS</TableHead>
-                <TableHead>ACTIONS</TableHead>
+                <TableHead>{t("COMPANY")}</TableHead>
+                <TableHead>{t("CR NUMBER")}</TableHead>
+                <TableHead>{t("LEGAL FORM")}</TableHead>
+                <TableHead>{t("STORES")}</TableHead>
+                <TableHead>{t("STATUS")}</TableHead>
+                <TableHead>{t("ACTIONS")}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -435,8 +449,8 @@ export function CompanyManagement({
                         variant="ghost"
                         size="icon"
                         className="iconbtn"
-                        title="View company"
-                        aria-label={`View ${company.name}`}
+                        title={t("View company")}
+                        aria-label={t("View {name}", { name: company.name })}
                         onClick={() => setViewId(company.id)}
                       >
                         <Eye size={18} />
@@ -446,8 +460,8 @@ export function CompanyManagement({
                           variant="ghost"
                           size="icon"
                           className="iconbtn"
-                          title="Edit company"
-                          aria-label={`Edit ${company.name}`}
+                          title={t("Edit company")}
+                          aria-label={t("Edit {name}", { name: company.name })}
                           onClick={() => {
                             setForm({ company });
                             setSuccess("");
@@ -463,7 +477,7 @@ export function CompanyManagement({
                             disabled={busy}
                             onClick={() => setReview({ company, decision: "approved" })}
                           >
-                            Approve
+                            {t("Approve")}
                           </Button>
                           <Button
                             variant="outline"
@@ -471,7 +485,7 @@ export function CompanyManagement({
                             disabled={busy}
                             onClick={() => setReview({ company, decision: "rejected" })}
                           >
-                            Reject
+                            {t("Reject")}
                           </Button>
                         </>
                       ) : company.registrationStatus === "rejected" ? (
@@ -481,7 +495,7 @@ export function CompanyManagement({
                           disabled={busy}
                           onClick={() => setReview({ company, decision: "released" })}
                         >
-                          Release registration
+                          {t("Release registration")}
                         </Button>
                       ) : (
                         company.registrationStatus === "approved" && (
@@ -491,7 +505,7 @@ export function CompanyManagement({
                             disabled={busy}
                             onClick={() => setStatusCompany(company)}
                           >
-                            {company.active ? "Suspend" : "Activate"}
+                            {company.active ? t("Suspend") : t("Activate")}
                           </Button>
                         )
                       )}
@@ -504,8 +518,8 @@ export function CompanyManagement({
           {!filtered.length && (
             <div className="empty">
               <Building2 size={32} />
-              <h3>No companies found</h3>
-              <p>Adjust your search or register a company.</p>
+              <h3>{t("No companies found")}</h3>
+              <p>{t("Adjust your search or register a company.")}</p>
             </div>
           )}
         </div>
@@ -537,37 +551,41 @@ export function CompanyManagement({
             <DialogHeader>
               <DialogTitle>
                 {review.decision === "approved"
-                  ? "Approve registration"
+                  ? t("Approve registration")
                   : review.decision === "released"
-                    ? "Release registration"
-                    : "Reject registration"}
+                    ? t("Release registration")
+                    : t("Reject registration")}
               </DialogTitle>
               <DialogDescription>
-                {review.company.name} · CR {review.company.commercialRegistrationNumber}
+                {review.company.name} {t("· CR")} {review.company.commercialRegistrationNumber}
               </DialogDescription>
             </DialogHeader>
             <p>
               {review.decision === "approved"
-                ? "The company administrator will be able to sign in and manage this company."
+                ? t("The company administrator will be able to sign in and manage this company.")
                 : review.decision === "released"
-                  ? "The rejected application and old account will be kept as history. Its company name, CR number and email will be available for a new registration with fresh credentials. A new approval will be required."
-                  : "The company registration will be rejected and the applicant will be unable to sign in."}
+                  ? t(
+                      "The rejected application and old account will be kept as history. Its company name, CR number and email will be available for a new registration with fresh credentials. A new approval will be required.",
+                    )
+                  : t(
+                      "The company registration will be rejected and the applicant will be unable to sign in.",
+                    )}
             </p>
             {error && (
               <div className="error" role="alert">
-                {error}
+                {t(error)}
               </div>
             )}
             <div className="modal-actions">
               <Button variant="outline" onClick={() => setReview(null)}>
-                Cancel
+                {t("Cancel")}
               </Button>
               <Button className="primary" disabled={busy} onClick={submitReview}>
                 {review.decision === "approved"
-                  ? "Approve"
+                  ? t("Approve")
                   : review.decision === "released"
-                    ? "Release"
-                    : "Reject"}
+                    ? t("Release")
+                    : t("Reject")}
               </Button>
             </div>
           </DialogContent>
@@ -582,17 +600,21 @@ export function CompanyManagement({
         >
           <DialogContent>
             <DialogHeader>
-              <DialogTitle>{statusCompany.active ? "Deactivate" : "Activate"} company</DialogTitle>
+              <DialogTitle>
+                {t(statusCompany.active ? "Deactivate company" : "Activate company")}
+              </DialogTitle>
               <DialogDescription>{statusCompany.name}</DialogDescription>
             </DialogHeader>
             <p>
               {statusCompany.active
-                ? "Customer sessions will be revoked and new product publishing will be suspended for this company."
-                : "Company users can sign in and publish products again."}
+                ? t(
+                    "Customer sessions will be revoked and new product publishing will be suspended for this company.",
+                  )
+                : t("Company users can sign in and publish products again.")}
             </p>
             {error && (
               <div role="alert" className="error">
-                {error}
+                {t(error)}
               </div>
             )}
             <div className="modal-actions">
@@ -601,10 +623,10 @@ export function CompanyManagement({
                 className="secondary"
                 onClick={() => setStatusCompany(null)}
               >
-                Cancel
+                {t("Cancel")}
               </Button>
               <Button className="primary" disabled={busy} onClick={toggleStatus}>
-                {statusCompany.active ? "Deactivate" : "Activate"}
+                {statusCompany.active ? t("Deactivate") : t("Activate")}
               </Button>
             </div>
           </DialogContent>

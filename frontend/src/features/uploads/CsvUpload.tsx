@@ -1,3 +1,4 @@
+import { useLanguage } from "@/shared/i18n/LanguageProvider";
 import {
   Table,
   TableHeader,
@@ -43,6 +44,7 @@ export function CsvUpload({
   submit,
   blocked,
 }: Props) {
+  const { t } = useLanguage();
   const rows = preview?.rows ?? [],
     headers = preview?.headers ?? [];
   const store = stores.find((item) => item.id === storeId);
@@ -50,15 +52,15 @@ export function CsvUpload({
     <>
       <section className="heading">
         <div>
-          <h1>Upload CSV</h1>
-          <p>Import product fields and submit the original file to the selected store.</p>
+          <h1>{t("Upload CSV")}</h1>
+          <p>{t("Import product fields and submit the original file to the selected store.")}</p>
         </div>
         <div className="sample-actions">
           <a className="secondary" href="/sample-menu.csv" download>
-            <Download size={18} /> Sample CSV
+            <Download size={18} /> {t("Sample CSV")}
           </a>
           <a className="secondary" href="/sample-menu-extended.csv" download>
-            <Download size={18} /> Extended sample
+            <Download size={18} /> {t("Extended sample")}
           </a>
         </div>
       </section>
@@ -66,8 +68,8 @@ export function CsvUpload({
         <div className="card upload-card">
           <div className="card-title">
             <div>
-              <h2>Choose your file</h2>
-              <p>Upload a CSV with an item code and any product fields.</p>
+              <h2>{t("Choose your file")}</h2>
+              <p>{t("Upload a CSV with an item code and any product fields.")}</p>
             </div>
           </div>
           <div
@@ -86,14 +88,14 @@ export function CsvUpload({
             <div className="drop-icon">
               <Upload size={29} />
             </div>
-            <h3>Drag and drop your CSV here</h3>
-            <p>CSV format · up to 2 MB</p>
+            <h3>{t("Drag and drop your CSV here")}</h3>
+            <p>{t("CSV format · up to 2 MB")}</p>
             <Button
               variant="outline"
               className="secondary"
               onClick={() => inputRef.current?.click()}
             >
-              Browse files
+              {t("Browse files")}
             </Button>
             <input
               type="file"
@@ -112,15 +114,18 @@ export function CsvUpload({
               <div>
                 <strong>{file.name}</strong>
                 <small>
-                  {validation ||
-                    (preview ? preview.count + " products ready for review" : "Validating file…")}
+                  {validation
+                    ? t(validation)
+                    : preview
+                      ? t("{count} products ready for review", { count: preview.count })
+                      : t("Validating file…")}
                 </small>
               </div>
               <Button
                 variant="ghost"
                 size="icon"
                 className="iconbtn"
-                aria-label="Remove file"
+                aria-label={t("Remove file")}
                 onClick={clearFile}
               >
                 <X size={19} />
@@ -130,27 +135,30 @@ export function CsvUpload({
           {validation && (
             <div className="error">
               <CircleAlert size={18} />
-              {validation}
+              {t(validation)}
             </div>
           )}
           {rows.length > 0 && (
             <div className="valid">
-              <CheckCircle2 size={18} /> Structure validated · {preview?.count} products ·{" "}
-              {headers.length} fields
+              <CheckCircle2 size={18} />{" "}
+              {t("Structure validated · {count} products · {fields} fields", {
+                count: preview?.count ?? 0,
+                fields: headers.length,
+              })}
             </div>
           )}
         </div>
         <div className="card settings">
           <div className="card-title">
             <div>
-              <h2>Submission settings</h2>
-              <p>Live Vusion API</p>
+              <h2>{t("Submission settings")}</h2>
+              <p>{t("Live Vusion API")}</p>
             </div>
           </div>
-          <label htmlFor="target-store">Target store</label>
+          <label htmlFor="target-store">{t("Target store")}</label>
           <select id="target-store" value={storeId} onChange={(e) => setStoreId(e.target.value)}>
             <option value="" disabled>
-              Select store
+              {t("Select store")}
             </option>
             {stores.map((item) => (
               <option key={item.id} value={item.id}>
@@ -158,26 +166,27 @@ export function CsvUpload({
               </option>
             ))}
           </select>
-          <label>Store API URL</label>
-          <div className="readonly url-value">{store?.apiUrl ?? "Not configured"}</div>
+          <label>{t("Store API URL")}</label>
+          <div className="readonly url-value">{store?.apiUrl ?? t("Not configured")}</div>
           {!stores.length && (
             <div className="error">
-              <CircleAlert size={18} /> No active company stores are available.
+              <CircleAlert size={18} /> {t("No active company stores are available.")}
             </div>
           )}
           {store && !store.apiUrl && (
             <div className="error">
-              <CircleAlert size={18} /> Configure the store API URL before submitting.
+              <CircleAlert size={18} /> {t("Configure the store API URL before submitting.")}
             </div>
           )}
           <p className="settings-note">
-            The shared API key is configured on the backend. The response is recorded in the audit
-            log.
+            {t(
+              "The shared API key is configured on the backend. The response is recorded in the audit log.",
+            )}
           </p>
           {blocked && (
             <div className="error">
               <CircleAlert size={18} />
-              {blocked}
+              {t(blocked)}
             </div>
           )}
           <Button
@@ -186,7 +195,7 @@ export function CsvUpload({
             onClick={submit}
           >
             <Upload size={18} />
-            {busy ? "Submitting..." : "Submit to Vusion"}
+            {busy ? t("Submitting...") : t("Submit to Vusion")}
           </Button>
         </div>
       </div>
@@ -195,9 +204,13 @@ export function CsvUpload({
           <div className="card-title">
             <div>
               <h2>
-                File preview <span className="count">{preview?.count}</span>
+                {t("File preview")} <span className="count">{preview?.count}</span>
               </h2>
-              <p>First {rows.length} product rows. Columns are detected from the CSV header.</p>
+              <p>
+                {t("First {count} product rows. Columns are detected from the CSV header.", {
+                  count: rows.length,
+                })}
+              </p>
             </div>
           </div>
           <div className="table-scroll">

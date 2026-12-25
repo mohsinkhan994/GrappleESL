@@ -1,3 +1,4 @@
+import { useLanguage } from "@/shared/i18n/LanguageProvider";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -5,6 +6,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { api } from "@/shared/api";
 
 export function RegisterForm({ back }: { back: () => void }) {
+  const { t } = useLanguage();
   const [values, setValues] = useState({
     name: "",
     tradeNameArabic: "",
@@ -51,27 +53,28 @@ export function RegisterForm({ back }: { back: () => void }) {
   if (submitted)
     return (
       <div className="space-y-4">
-        <h2>Registration submitted</h2>
+        <h2>{t("Registration submitted")}</h2>
         <p>
-          Your company application is awaiting approval. Sign in using your account once the Super
-          Admin approves it.
+          {t(
+            "Your company application is awaiting approval. Sign in using your account once the Super Admin approves it.",
+          )}
         </p>
         <Button className="primary wide" onClick={back}>
-          Back to sign in
+          {t("Back to sign in")}
         </Button>
       </div>
     );
   return (
     <>
-      <h2>Register your company</h2>
-      <p>Submit your company details and create your administrator account.</p>
+      <h2>{t("Register your company")}</h2>
+      <p>{t("Submit your company details and create your administrator account.")}</p>
       {error && (
         <div className="error" role="alert">
-          {error}
+          {t(error)}
         </div>
       )}
       <form className="login-form" onSubmit={submit}>
-        <label htmlFor="register-company">Company trade name</label>
+        <label htmlFor="register-company">{t("Company trade name")}</label>
         <Input
           id="register-company"
           required
@@ -79,7 +82,7 @@ export function RegisterForm({ back }: { back: () => void }) {
           value={values.name}
           onChange={(e) => update("name", e.target.value)}
         />
-        <label htmlFor="register-arabic">Arabic trade name (optional)</label>
+        <label htmlFor="register-arabic">{t("Arabic trade name (optional)")}</label>
         <Input
           id="register-arabic"
           dir="auto"
@@ -87,7 +90,7 @@ export function RegisterForm({ back }: { back: () => void }) {
           value={values.tradeNameArabic}
           onChange={(e) => update("tradeNameArabic", e.target.value)}
         />
-        <label htmlFor="register-cr">Commercial registration number</label>
+        <label htmlFor="register-cr">{t("Commercial registration number")}</label>
         <Input
           id="register-cr"
           required
@@ -95,7 +98,7 @@ export function RegisterForm({ back }: { back: () => void }) {
           value={values.commercialRegistrationNumber}
           onChange={(e) => update("commercialRegistrationNumber", e.target.value)}
         />
-        <label htmlFor="register-address">Registered address</label>
+        <label htmlFor="register-address">{t("Registered address")}</label>
         <Textarea
           id="register-address"
           required
@@ -103,7 +106,7 @@ export function RegisterForm({ back }: { back: () => void }) {
           value={values.registeredAddress}
           onChange={(e) => update("registeredAddress", e.target.value)}
         />
-        <label htmlFor="register-phone">Company contact number</label>
+        <label htmlFor="register-phone">{t("Company contact number")}</label>
         <Input
           id="register-phone"
           type="tel"
@@ -112,7 +115,7 @@ export function RegisterForm({ back }: { back: () => void }) {
           value={values.contactPhone}
           onChange={(e) => update("contactPhone", e.target.value)}
         />
-        <label htmlFor="register-name">Administrator name</label>
+        <label htmlFor="register-name">{t("Administrator name")}</label>
         <Input
           id="register-name"
           autoComplete="name"
@@ -121,7 +124,7 @@ export function RegisterForm({ back }: { back: () => void }) {
           value={values.adminName}
           onChange={(e) => update("adminName", e.target.value)}
         />
-        <label htmlFor="register-email">Administrator email</label>
+        <label htmlFor="register-email">{t("Administrator email")}</label>
         <Input
           id="register-email"
           type="email"
@@ -131,7 +134,7 @@ export function RegisterForm({ back }: { back: () => void }) {
           value={values.adminEmail}
           onChange={(e) => update("adminEmail", e.target.value)}
         />
-        <label htmlFor="register-password">Password (at least 12 characters)</label>
+        <label htmlFor="register-password">{t("Password (at least 12 characters)")}</label>
         <Input
           id="register-password"
           type="password"
@@ -142,7 +145,7 @@ export function RegisterForm({ back }: { back: () => void }) {
           value={values.password}
           onChange={(e) => update("password", e.target.value)}
         />
-        <label htmlFor="register-confirm">Confirm password</label>
+        <label htmlFor="register-confirm">{t("Confirm password")}</label>
         <Input
           id="register-confirm"
           type="password"
@@ -152,10 +155,10 @@ export function RegisterForm({ back }: { back: () => void }) {
           onChange={(e) => update("confirm", e.target.value)}
         />
         <Button className="primary wide login-submit" disabled={busy}>
-          {busy ? "Submitting…" : "Submit for approval"}
+          {busy ? t("Submitting…") : t("Submit for approval")}
         </Button>
         <Button type="button" variant="ghost" onClick={back}>
-          Back to sign in
+          {t("Back to sign in")}
         </Button>
       </form>
     </>

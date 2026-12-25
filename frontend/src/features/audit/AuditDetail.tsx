@@ -1,3 +1,4 @@
+import { useLanguage } from "@/shared/i18n/LanguageProvider";
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
 import { useState } from "react";
@@ -26,6 +27,7 @@ export function AuditDetail({
   refreshLogs: () => Promise<void>;
   canReconcile: boolean;
 }) {
+  const { t, language } = useLanguage();
   const [checking, setChecking] = useState(false);
   const [error, setError] = useState("");
   const [note, setNote] = useState("");
@@ -66,12 +68,12 @@ export function AuditDetail({
     ["Actor", detail.actor],
     ["Account", detail.actualUser],
     ["Store", detail.store ?? "—"],
-    ["Action", detail.source],
+    ["Action", t(detail.source)],
     ["Submitted products", detail.count],
-    ["Submitted at", fmt(detail.created)],
+    ["Submitted at", fmt(detail.created, language)],
     ["API mode", detail.mode ?? "—"],
     ["HTTP status", detail.httpStatus ?? "—"],
-    ["POST receipt", detail.response],
+    ["POST receipt", t(detail.response)],
   ];
   const reasons = processing?.rejections ?? [];
   return (
@@ -83,14 +85,14 @@ export function AuditDetail({
     >
       <SheetContent className="sheet-panel">
         <SheetHeader>
-          <SheetTitle>Action details</SheetTitle>
+          <SheetTitle>{t("Action details")}</SheetTitle>
           <SheetDescription>{detail.filename}</SheetDescription>
         </SheetHeader>
         <div className="sheet-content-body detail">
           <Badge status={currentStatus} />
           {canCheck && (
             <div className="response-body">
-              <h3>Vusion processing result</h3>
+              <h3>{t("Vusion processing result")}</h3>
               <div className="processing-counts">
                 {[
                   { label: "Total lines", value: processing?.records },
@@ -98,25 +100,31 @@ export function AuditDetail({
                   { label: "Invalid lines", value: processing?.invalid },
                 ].map((item) => (
                   <div key={item.label}>
-                    <small>{item.label}</small>
+                    <small>{t(item.label)}</small>
                     <strong>{item.value ?? "—"}</strong>
                   </div>
                 ))}
               </div>
               {reasons.length > 0 ? (
                 <div className="audit-errors">
-                  <h3>Rejection reasons</h3>
+                  <h3>{t("Rejection reasons")}</h3>
                   <ul>
                     {reasons.map((reason, index) => (
                       <li key={index}>
-                        <strong>{reason.line == null ? "Record" : `Line ${reason.line}`}</strong>
+                        <strong>
+                          {reason.line == null
+                            ? t("Record")
+                            : t("Line {line}", { line: reason.line })}
+                        </strong>
                         <span>{reason.reason}</span>
                       </li>
                     ))}
                   </ul>
                 </div>
               ) : (
-                rejectionReason(detail) && <div className="error">{rejectionReason(detail)}</div>
+                rejectionReason(detail, t) && (
+                  <div className="error">{rejectionReason(detail, t)}</div>
+                )
               )}
               {processing && (
                 <dl>
@@ -124,15 +132,21 @@ export function AuditDetail({
                     ["Correlation ID", processing.correlationId],
                     ["Record status", processing.recordsStatus],
                     ["Event status", processing.status],
-                    ["Started at", processing.startedAt ? fmt(processing.startedAt) : null],
-                    ["Finished at", processing.finishedAt ? fmt(processing.finishedAt) : null],
+                    [
+                      "Started at",
+                      processing.startedAt ? fmt(processing.startedAt, language) : null,
+                    ],
+                    [
+                      "Finished at",
+                      processing.finishedAt ? fmt(processing.finishedAt, language) : null,
+                    ],
                     ["Ignored lines", processing.ignored],
                     ["Items created", processing.created],
                     ["Items modified", processing.modified],
                     ["Items deleted", processing.deleted],
                   ].map(([label, value]) => (
                     <div key={label}>
-                      <dt>{label}</dt>
+                      <dt>{t(String(label))}</dt>
                       <dd>{value ?? "—"}</dd>
                     </div>
                   ))}
@@ -140,7 +154,7 @@ export function AuditDetail({
               )}
               {currentStatus === "Processing" && (
                 <p className="settings-note">
-                  Waiting for Vusion to finish processing. Results update automatically.
+                  {t("Waiting for Vusion to finish processing. Results update automatically.")}
                 </p>
               )}
               {currentStatus === "Success" &&
@@ -148,15 +162,17 @@ export function AuditDetail({
                 processing.modified === 0 &&
                 processing.deleted === 0 && (
                   <p className="settings-note">
-                    Vusion finished the import and reported no item changes.
+                    {t("Vusion finished the import and reported no item changes.")}
                   </p>
                 )}
               {detail.processingCheckedAt && (
-                <p className="settings-note">Last checked {fmt(detail.processingCheckedAt)}</p>
+                <p className="settings-note">
+                  {t("Last checked")} {fmt(detail.processingCheckedAt, language)}
+                </p>
               )}
               {(error || detail.processingCheckError) && (
                 <p role="alert" className="error">
-                  {error || detail.processingCheckError}
+                  {t(error || detail.processingCheckError || "")}
                 </p>
               )}
               <Button
@@ -166,30 +182,31 @@ export function AuditDetail({
                 onClick={checkStatus}
               >
                 <RefreshCw size={16} />
-                {checking ? "Checking..." : "Check Vusion status"}
+                {checking ? t("Checking...") : t("Check Vusion status")}
               </Button>
             </div>
           )}
           {detail.catalogueStatus && (
             <div className="response-body">
-              <h3>{catalogueLabels[detail.catalogueStatus]}</h3>
+              <h3>{t(catalogueLabels[detail.catalogueStatus])}</h3>
               <p className="settings-note">
-                {detail.catalogueNote ?? "Product changes are held until Vusion confirms all rows."}
+                {detail.catalogueNote ??
+                  t("Product changes are held until Vusion confirms all rows.")}
               </p>
               {detail.catalogueStatus === "review" && canReconcile && (
                 <div className="space-y-3">
                   <p>
-                    Check the import in Vusion Manager before taking action. Release leaves the
-                    saved catalogue unchanged. A verified replacement CSV may be needed after a
-                    partial import.
+                    {t(
+                      "Check the import in Vusion Manager before taking action. Release leaves the saved catalogue unchanged. A verified replacement CSV may be needed after a partial import.",
+                    )}
                   </p>
-                  <label htmlFor="reconciliation-note">Verification note</label>
+                  <label htmlFor="reconciliation-note">{t("Verification note")}</label>
                   <Textarea
                     id="reconciliation-note"
                     maxLength={500}
                     value={note}
                     onChange={(event) => setNote(event.target.value)}
-                    placeholder="Record what you verified in Vusion"
+                    placeholder={t("Record what you verified in Vusion")}
                   />
                   {!["Partial success", "Failure"].includes(currentStatus) && (
                     <Button
@@ -197,7 +214,7 @@ export function AuditDetail({
                       disabled={checking || !note.trim()}
                       onClick={() => reconcile(true)}
                     >
-                      Confirm all rows applied in Vusion
+                      {t("Confirm all rows applied in Vusion")}
                     </Button>
                   )}
                   <Button
@@ -206,11 +223,11 @@ export function AuditDetail({
                     disabled={checking || !note.trim()}
                     onClick={() => reconcile(false)}
                   >
-                    Release without catalogue changes
+                    {t("Release without catalogue changes")}
                   </Button>
                   {error && (
                     <p role="alert" className="error">
-                      {error}
+                      {t(error)}
                     </p>
                   )}
                 </div>
@@ -220,19 +237,19 @@ export function AuditDetail({
           <dl>
             {values.map(([k, v]) => (
               <div key={k}>
-                <dt>{k}</dt>
+                <dt>{t(String(k))}</dt>
                 <dd>{v}</dd>
               </div>
             ))}
           </dl>
           {detail.responseBody && (
             <div className="response-body">
-              <h3>Original API response</h3>
-              <pre>{detail.responseBody}</pre>
+              <h3>{t("Original API response")}</h3>
+              <pre dir="ltr">{detail.responseBody}</pre>
             </div>
           )}
           <Button variant="outline" className="secondary wide" onClick={() => setDetail(null)}>
-            Close
+            {t("Close")}
           </Button>
         </div>
       </SheetContent>

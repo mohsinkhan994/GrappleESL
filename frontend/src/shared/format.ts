@@ -1,5 +1,5 @@
-export const fmt = (s: string) =>
-  new Date(s).toLocaleString(undefined, {
+export const fmt = (s: string, language?: string) =>
+  new Date(s).toLocaleString(language, {
     month: "short",
     day: "numeric",
     hour: "numeric",

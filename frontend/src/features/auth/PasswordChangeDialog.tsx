@@ -1,3 +1,4 @@
+import { useLanguage } from "@/shared/i18n/LanguageProvider";
 import { useState, type FormEvent, type RefObject } from "react";
 import { Button } from "@/components/ui/button";
 import {
@@ -17,6 +18,7 @@ type Props = {
 };
 
 export function PasswordChangeDialog({ onClose, onChanged, triggerRef }: Props) {
+  const { t } = useLanguage();
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmation, setConfirmation] = useState("");
@@ -60,14 +62,16 @@ export function PasswordChangeDialog({ onClose, onChanged, triggerRef }: Props) 
         }}
       >
         <DialogHeader>
-          <DialogTitle>Change password</DialogTitle>
+          <DialogTitle>{t("Change password")}</DialogTitle>
           <DialogDescription>
-            After saving, sign in again with your new password. All current sessions will end.
+            {t(
+              "After saving, sign in again with your new password. All current sessions will end.",
+            )}
           </DialogDescription>
         </DialogHeader>
         <form className="grid gap-4" onSubmit={submit}>
           <label className="grid gap-1">
-            Current password
+            {t("Current password")}
             <Input
               type="password"
               autoComplete="current-password"
@@ -78,7 +82,7 @@ export function PasswordChangeDialog({ onClose, onChanged, triggerRef }: Props) 
             />
           </label>
           <label className="grid gap-1">
-            New password (at least 12 characters)
+            {t("New password (at least 12 characters)")}
             <Input
               type="password"
               autoComplete="new-password"
@@ -90,7 +94,7 @@ export function PasswordChangeDialog({ onClose, onChanged, triggerRef }: Props) 
             />
           </label>
           <label className="grid gap-1">
-            Confirm new password
+            {t("Confirm new password")}
             <Input
               type="password"
               autoComplete="new-password"
@@ -103,15 +107,15 @@ export function PasswordChangeDialog({ onClose, onChanged, triggerRef }: Props) 
           </label>
           {error && (
             <p className="error" role="alert">
-              {error}
+              {t(error)}
             </p>
           )}
           <div className="modal-actions">
             <Button type="button" variant="outline" disabled={saving} onClick={onClose}>
-              Cancel
+              {t("Cancel")}
             </Button>
             <Button type="submit" className="primary" disabled={saving}>
-              {saving ? "Saving…" : "Change password"}
+              {saving ? t("Saving…") : t("Change password")}
             </Button>
           </div>
         </form>

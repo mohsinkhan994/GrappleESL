@@ -21,21 +21,29 @@ export function activityStatus(log: Audit): string {
   );
 }
 
-export function rejectionReason(log: Audit): string {
+type TranslateReason = (message: string, values?: Record<string, string | number>) => string;
+
+export function rejectionReason(log: Audit, translate?: TranslateReason): string {
   const reasons = log.processing?.rejections ?? [];
-  if (reasons.length)
+  if (reasons.length) {
     return reasons
-      .map(
-        (rejection) =>
-          `${rejection.line == null ? "" : `Line ${rejection.line}: `}${rejection.reason}`,
-      )
+      .map(({ line, reason }) => {
+        if (line == null) return reason;
+        const label = translate ? translate("Line {line}", { line }) : `Line ${line}`;
+        return `${label}: ${reason}`;
+      })
       .join("\n");
-  if (log.processing?.invalid && log.processing.invalid > 0)
-    return "Vusion reported invalid lines without a detailed reason.";
-  if (activityStatus(log) === "Failure") return "Vusion reported a processing failure.";
-  if (log.status === "Rejected" || log.status === "Validation failed" || log.status === "Failed")
-    return log.response;
-  return "";
+  }
+
+  let message = "";
+  if (log.processing?.invalid && log.processing.invalid > 0) {
+    message = "Vusion reported invalid lines without a detailed reason.";
+  } else if (activityStatus(log) === "Failure") {
+    message = "Vusion reported a processing failure.";
+  } else if (["Rejected", "Validation failed", "Failed"].includes(log.status)) {
+    message = log.response;
+  }
+  return translate ? translate(message) : message;
 }
 
 export const catalogueLabels = {

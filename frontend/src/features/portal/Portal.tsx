@@ -1,3 +1,4 @@
+import { useLanguage } from "@/shared/i18n/LanguageProvider";
 import { Button } from "@/components/ui/button";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -49,6 +50,7 @@ import { AuditDetail } from "@/features/audit/AuditDetail";
 import { CompanyManagement } from "@/features/admin/CompanyManagement";
 import { CompanyDirectory } from "@/features/admin/CompanyDirectory";
 import { Brand } from "@/components/Brand";
+import { LanguageButton } from "@/components/LanguageButton";
 import { ThemeButton, type Theme } from "@/components/ThemeButton";
 
 const empty: Snapshot = { persona: null, companies: [], stores: [], mode: "live" };
@@ -84,6 +86,7 @@ export default function Portal() {
 }
 
 function PortalSession({ reset }: { reset: () => void }) {
+  const { t } = useLanguage();
   const [data, setData] = useState<Snapshot>(empty),
     [loading, setLoading] = useState(true),
     [busy, setBusy] = useState(false),
@@ -316,7 +319,10 @@ function PortalSession({ reset }: { reset: () => void }) {
     }
   }
   async function publishProduct(product: Product) {
-    showSubmissionDialog("product", product.code ? `Item ${product.code}` : "New product");
+    showSubmissionDialog(
+      "product",
+      product.code ? t("Item {code}", { code: product.code }) : t("New product"),
+    );
     try {
       const base = "/api/stores/" + encodeURIComponent(product.store) + "/products";
       const result = await api<Submission>(
@@ -357,17 +363,15 @@ function PortalSession({ reset }: { reset: () => void }) {
           (log.catalogueStatus == null && log.processingStatus === "Processing")),
     );
     return submission
-      ? "This store has a submission " +
-          (submission.catalogueStatus === "review"
-            ? "requiring reconciliation"
-            : "awaiting confirmation") +
-          ". Open Activity logs for details."
+      ? submission.catalogueStatus === "review"
+        ? "This store has a submission requiring reconciliation. Open Activity logs for details."
+        : "This store has a submission awaiting confirmation. Open Activity logs for details."
       : undefined;
   };
   if (loading)
     return (
       <div className="loading">
-        <Monitor size={34} /> Loading GrappleESL…
+        <Monitor size={34} /> {t("Loading GrappleESL…")}
       </div>
     );
   if (!p)
@@ -385,11 +389,15 @@ function PortalSession({ reset }: { reset: () => void }) {
             size="icon"
             type="button"
             className="sidebar-collapse"
-            aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-            title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+            aria-label={collapsed ? t("Expand sidebar") : t("Collapse sidebar")}
+            title={collapsed ? t("Expand sidebar") : t("Collapse sidebar")}
             onClick={() => setCollapsed((value) => !value)}
           >
-            {collapsed ? <PanelLeftOpen size={17} /> : <PanelLeftClose size={17} />}
+            {collapsed ? (
+              <PanelLeftOpen size={17} className="rtl:-scale-x-100" />
+            ) : (
+              <PanelLeftClose size={17} className="rtl:-scale-x-100" />
+            )}
           </Button>
         </div>
         <div className="workspace">
@@ -400,26 +408,26 @@ function PortalSession({ reset }: { reset: () => void }) {
             <strong>{p.customer}</strong>
             <small>
               {admin
-                ? "Administration"
+                ? t("Administration")
                 : p.role === "company_admin"
-                  ? "Company workspace"
-                  : p.store || "Company workspace"}
+                  ? t("Company workspace")
+                  : p.store || t("Company workspace")}
             </small>
           </div>
         </div>
-        <div className="navlabel">WORKSPACE</div>
+        <div className="navlabel">{t("WORKSPACE")}</div>
         <nav>
           {availableViews.map((item) => (
             <Button
               variant="ghost"
               key={item.name}
-              title={item.name}
+              title={t(item.name)}
               aria-current={view === item.name ? "page" : undefined}
               className={view === item.name ? "active" : ""}
               onClick={() => navigate(item.name)}
             >
               <item.icon size={18} />
-              <span className="navtext">{item.name}</span>
+              <span className="navtext">{t(item.name)}</span>
             </Button>
           ))}
         </nav>
@@ -429,8 +437,8 @@ function PortalSession({ reset }: { reset: () => void }) {
               <Activity size={18} />
             </span>
             <div>
-              <strong>Live mode</strong>
-              <small>Vusion API integration</small>
+              <strong>{t("Live mode")}</strong>
+              <small>{t("Vusion API integration")}</small>
             </div>
           </div>
         </div>
@@ -440,25 +448,26 @@ function PortalSession({ reset }: { reset: () => void }) {
           <div className="breadcrumb">
             <Button
               className="mobile-menu iconbtn"
-              aria-label="Open menu"
+              aria-label={t("Open menu")}
               onClick={() => setMobile(true)}
             >
               <Menu />
             </Button>
-            <span>Workspace</span>
-            <ChevronRight size={15} />
-            <strong>{view}</strong>
+            <span>{t("Workspace")}</span>
+            <ChevronRight size={15} className="rtl:rotate-180" />
+            <strong>{t(view)}</strong>
           </div>
           <div className="header-account">
             <span className="header-mode">
-              <span /> Live API
+              <span /> {t("Live API")}
             </span>
+            <LanguageButton />
             <ThemeButton theme={theme} toggle={toggleTheme} />
             <div className="profile">
               <span className="avatar">{p.initials}</span>
               <span>
                 <strong>{p.name}</strong>
-                <small>{roleNames[p.role]}</small>
+                <small>{t(roleNames[p.role])}</small>
               </span>
             </div>
             <Button
@@ -466,8 +475,8 @@ function PortalSession({ reset }: { reset: () => void }) {
               variant="ghost"
               size="icon"
               className="iconbtn"
-              aria-label="Change password"
-              title="Change password"
+              aria-label={t("Change password")}
+              title={t("Change password")}
               onClick={() => setPasswordDialogOpen(true)}
             >
               <KeyRound size={17} />
@@ -478,7 +487,7 @@ function PortalSession({ reset }: { reset: () => void }) {
               onClick={logout}
               disabled={busy}
             >
-              <LogOut size={17} /> Log out
+              <LogOut size={17} /> {t("Log out")}
             </Button>
           </div>
         </header>
@@ -486,7 +495,7 @@ function PortalSession({ reset }: { reset: () => void }) {
           {error && (
             <div className="error">
               <CircleAlert size={18} />
-              {error}
+              {t(error)}
               <Button variant="ghost" size="icon" className="iconbtn" onClick={() => setError("")}>
                 <X size={17} />
               </Button>
@@ -552,7 +561,7 @@ function PortalSession({ reset }: { reset: () => void }) {
           )}
         </main>
         <footer>
-          GrappleESL <span>Live Vusion integration</span>
+          GrappleESL <span>{t("Live Vusion integration")}</span>
         </footer>
       </div>
       {edit && canPublish && !submissionDialog && (

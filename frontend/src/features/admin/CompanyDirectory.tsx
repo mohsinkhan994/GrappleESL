@@ -1,3 +1,4 @@
+import { useLanguage } from "@/shared/i18n/LanguageProvider";
 import {
   Sheet,
   SheetContent,
@@ -26,6 +27,7 @@ type Props = {
   mutate: (path: string, method: string, body: object) => Promise<boolean>;
 };
 export function CompanyDirectory({ data, busy, mutate, error }: Props) {
+  const { t } = useLanguage();
   const [companyId, setCompanyId] = useState("");
   const [storeId, setStoreId] = useState("");
   const [storeName, setStoreName] = useState("");
@@ -54,8 +56,8 @@ export function CompanyDirectory({ data, busy, mutate, error }: Props) {
     <>
       <section className="heading">
         <div>
-          <h1>Stores</h1>
-          <p>Manage stores and their unique Vusion API endpoints.</p>
+          <h1>{t("Stores")}</h1>
+          <p>{t("Manage stores and their unique Vusion API endpoints.")}</p>
         </div>
         <Button
           className="primary"
@@ -65,7 +67,7 @@ export function CompanyDirectory({ data, busy, mutate, error }: Props) {
             setOpen(true);
           }}
         >
-          <Plus size={18} /> Add store
+          <Plus size={18} /> {t("Add store")}
         </Button>
       </section>
       {open && (
@@ -77,9 +79,9 @@ export function CompanyDirectory({ data, busy, mutate, error }: Props) {
         >
           <SheetContent className="sheet-panel">
             <SheetHeader>
-              <SheetTitle>{editing ? "Edit store" : "Create store"}</SheetTitle>
+              <SheetTitle>{editing ? t("Edit store") : t("Create store")}</SheetTitle>
               <SheetDescription>
-                The API key is configured centrally on the server.
+                {t("The API key is configured centrally on the server.")}
               </SheetDescription>
             </SheetHeader>
             <form
@@ -104,14 +106,14 @@ export function CompanyDirectory({ data, busy, mutate, error }: Props) {
               {!editing && (
                 <>
                   <label>
-                    Company
+                    {t("Company")}
                     <select
                       required
                       value={selectedCompany}
                       onChange={(e) => setCompanyId(e.target.value)}
                     >
                       <option value="" disabled>
-                        Select company
+                        {t("Select company")}
                       </option>
                       {activeCompanies.map((company) => (
                         <option key={company.id} value={company.id}>
@@ -121,31 +123,31 @@ export function CompanyDirectory({ data, busy, mutate, error }: Props) {
                     </select>
                   </label>
                   <label>
-                    Store identifier
+                    {t("Store identifier")}
                     <Input
                       required
                       pattern="[A-Za-z0-9._-]+"
                       maxLength={120}
                       value={storeId}
                       onChange={(e) => setStoreId(e.target.value)}
-                      placeholder="e.g. demo-store-a"
+                      placeholder={t("e.g. demo-store-a")}
                     />
                   </label>
                 </>
               )}
               <label>
-                Store name
+                {t("Store name")}
                 <Input
                   required
                   maxLength={200}
                   value={storeName}
                   onChange={(e) => setStoreName(e.target.value)}
-                  placeholder="Store name"
+                  placeholder={t("Store name")}
                 />
               </label>
               {admin ? (
                 <label>
-                  Vusion API URL
+                  {t("Vusion API URL")}
                   <Input
                     type="url"
                     maxLength={2048}
@@ -156,20 +158,20 @@ export function CompanyDirectory({ data, busy, mutate, error }: Props) {
                 </label>
               ) : (
                 <p className="settings-note">
-                  The Super Admin configures the Vusion API endpoint for each store.
+                  {t("The Super Admin configures the Vusion API endpoint for each store.")}
                 </p>
               )}
               {error && (
                 <div role="alert" className="error">
-                  {error}
+                  {t(error)}
                 </div>
               )}
               <div className="sample-actions">
                 <Button type="button" variant="outline" className="secondary" onClick={clearStore}>
-                  Cancel
+                  {t("Cancel")}
                 </Button>
                 <Button className="primary" disabled={busy || (!editing && !selectedCompany)}>
-                  {editing ? "Save store" : "Create store"}
+                  {editing ? t("Save store") : t("Create store")}
                 </Button>
               </div>
             </form>
@@ -180,9 +182,9 @@ export function CompanyDirectory({ data, busy, mutate, error }: Props) {
         <div className="card-title">
           <div>
             <h2>
-              Company directory <span className="count">{data.companies.length}</span>
+              {t("Company directory")} <span className="count">{data.companies.length}</span>
             </h2>
-            <p>Store-specific configuration and integration destination.</p>
+            <p>{t("Store-specific configuration and integration destination.")}</p>
           </div>
         </div>
         {data.companies.map((company) => (
@@ -192,10 +194,10 @@ export function CompanyDirectory({ data, busy, mutate, error }: Props) {
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>STORE</TableHead>
-                    <TableHead>IDENTIFIER</TableHead>
-                    <TableHead>API URL</TableHead>
-                    <TableHead>ACTIONS</TableHead>
+                    <TableHead>{t("STORE")}</TableHead>
+                    <TableHead>{t("IDENTIFIER")}</TableHead>
+                    <TableHead>{t("API URL")}</TableHead>
+                    <TableHead>{t("ACTIONS")}</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -208,7 +210,7 @@ export function CompanyDirectory({ data, busy, mutate, error }: Props) {
                         </TableCell>
                         <TableCell>{store.id}</TableCell>
                         <TableCell className="preview-cell" title={store.apiUrl ?? ""}>
-                          {store.apiUrl ?? "Not configured"}
+                          {store.apiUrl ?? t("Not configured")}
                         </TableCell>
                         <TableCell>
                           <Button
@@ -216,7 +218,7 @@ export function CompanyDirectory({ data, busy, mutate, error }: Props) {
                             className="secondary"
                             onClick={() => startEdit(store)}
                           >
-                            Edit
+                            {t("Edit")}
                           </Button>
                         </TableCell>
                       </TableRow>
@@ -224,7 +226,7 @@ export function CompanyDirectory({ data, busy, mutate, error }: Props) {
                 </TableBody>
               </Table>
               {!data.stores.some((store) => store.companyId === company.id) && (
-                <p className="company-empty">No stores created yet.</p>
+                <p className="company-empty">{t("No stores created yet.")}</p>
               )}
             </div>
           </section>

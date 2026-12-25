@@ -1,3 +1,4 @@
+import { useLanguage } from "@/shared/i18n/LanguageProvider";
 import {
   Upload,
   Package,
@@ -32,6 +33,7 @@ export function Overview({
   navigate: (view: string) => void;
   setDetail: (log: Audit) => void;
 }) {
+  const { t, language } = useLanguage();
   const [summary, setSummary] = useState<OverviewSummary | null>(null);
   const [error, setError] = useState("");
   useEffect(() => {
@@ -56,8 +58,8 @@ export function Overview({
     return (
       <section className="heading">
         <div>
-          <h1>Overview</h1>
-          <p>{error || "Loading overview…"}</p>
+          <h1>{t("Overview")}</h1>
+          <p>{t(error || "Loading overview…")}</p>
         </div>
       </section>
     );
@@ -65,8 +67,8 @@ export function Overview({
   const days = summary.days.map((day) => {
     const date = new Date(day.date + "T00:00:00");
     return {
-      label: date.toLocaleDateString(undefined, { weekday: "short" }),
-      date: date.toLocaleDateString(),
+      label: date.toLocaleDateString(language, { weekday: "short" }),
+      date: date.toLocaleDateString(language),
       count: day.count,
     };
   });
@@ -120,34 +122,36 @@ export function Overview({
     <>
       <section className="heading">
         <div>
-          <h1>Overview</h1>
+          <h1>{t("Overview")}</h1>
           <p>
-            Good to see you, {p.name.split(" ")[0]}. Here’s what’s happening across{" "}
-            {admin ? "your customer stores" : "your store"}.
+            {t("Good to see you, {name}. Here’s what’s happening across {scope}.", {
+              name: p.name.split(" ")[0],
+              scope: t(admin ? "your customer stores" : "your store"),
+            })}
           </p>
         </div>
         {canPublish && (
           <Button className="primary" onClick={() => navigate("CSV upload")}>
-            <Upload size={19} /> Upload CSV
+            <Upload size={19} /> {t("Upload CSV")}
           </Button>
         )}
       </section>
       {error && (
         <div className="error" role="alert">
-          {error}
+          {t(error)}
         </div>
       )}
       <div className="stats">
         {metrics.map((metric) => (
           <Card className="card stat" key={metric.label}>
             <div className="stat-label">
-              <span>{metric.label}</span>
+              <span>{t(metric.label)}</span>
               <span className="stat-icon">
                 <metric.icon size={17} />
               </span>
             </div>
             <strong className="stat-value">{metric.n}</strong>
-            <small>{metric.sub}</small>
+            <small>{t(metric.sub)}</small>
           </Card>
         ))}
       </div>
@@ -155,22 +159,22 @@ export function Overview({
         <Card className="card chart-card gap-0 py-0">
           <div className="card-title">
             <div>
-              <h2>Product submissions</h2>
-              <p>Upload and edit activity over the last seven days</p>
+              <h2>{t("Product submissions")}</h2>
+              <p>{t("Upload and edit activity over the last seven days")}</p>
             </div>
-            <span className="soft-tag">Last 7 days</span>
+            <span className="soft-tag">{t("Last 7 days")}</span>
           </div>
           <div className="chart-summary">
             <div
               className="chart-bars"
               role="img"
-              aria-label={days.map((day) => `${day.date}: ${day.count} submissions`).join(", ")}
+              aria-label={days.map((day) => t("{date} · {count} submissions", day)).join(", ")}
             >
               {days.map((day, index) => (
                 <div
                   className="chart-bar-column"
                   key={index}
-                  title={`${day.date} · ${day.count} submissions`}
+                  title={t("{date} · {count} submissions", day)}
                 >
                   <span className="text-[11px] font-medium text-foreground">{day.count}</span>
                   <div className="chart-bar-track">
@@ -184,15 +188,15 @@ export function Overview({
               ))}
             </div>
             <div className="chart-legend">
-              <i /> Live Vusion submissions
+              <i /> {t("Live Vusion submissions")}
             </div>
           </div>
         </Card>
         <Card className="card gap-0 py-0">
           <div className="card-title">
             <div>
-              <h2>Submission status</h2>
-              <p>Vusion processing outcomes</p>
+              <h2>{t("Submission status")}</h2>
+              <p>{t("Vusion processing outcomes")}</p>
             </div>
             <span className="stat-icon">
               <Clock3 size={17} />
@@ -206,7 +210,7 @@ export function Overview({
             ].map((outcome) => (
               <div className="outcome-metric" key={outcome.label}>
                 <div>
-                  <span>{outcome.label}</span>
+                  <span>{t(outcome.label)}</span>
                   <strong>{outcome.count}</strong>
                 </div>
                 <div className="outcome-track">
@@ -227,10 +231,10 @@ export function Overview({
         <Card className="card gap-0 py-0">
           <div className="card-title">
             <div>
-              <h2>Publish product data</h2>
-              <p>How updates reach VusionCloud</p>
+              <h2>{t("Publish product data")}</h2>
+              <p>{t("How updates reach VusionCloud")}</p>
             </div>
-            <span className="soft-tag">Live</span>
+            <span className="soft-tag">{t("Live")}</span>
           </div>
           <div className="flow">
             <div className="flow-step">
@@ -238,41 +242,41 @@ export function Overview({
                 <FileSpreadsheet size={19} />
               </span>
               <div>
-                <strong>Product data</strong>
-                <small>CSV or edit</small>
+                <strong>{t("Product data")}</strong>
+                <small>{t("CSV or edit")}</small>
               </div>
             </div>
-            <ChevronRight size={17} />
+            <ChevronRight size={17} className="rtl:rotate-180" />
             <div className="flow-step">
               <span>
                 <ShieldCheck size={19} />
               </span>
               <div>
-                <strong>Validation</strong>
-                <small>Check format</small>
+                <strong>{t("Validation")}</strong>
+                <small>{t("Check format")}</small>
               </div>
             </div>
-            <ChevronRight size={17} />
+            <ChevronRight size={17} className="rtl:rotate-180" />
             <div className="flow-step">
               <span>
                 <Monitor size={19} />
               </span>
               <div>
-                <strong>VusionCloud</strong>
-                <small>Live API</small>
+                <strong>{t("VusionCloud")}</strong>
+                <small>{t("Live API")}</small>
               </div>
             </div>
           </div>
           <div className="flownote">
-            <CheckCircle2 size={16} /> Every submission is recorded with its user, store and
-            outcome.
+            <CheckCircle2 size={16} />{" "}
+            {t("Every submission is recorded with its user, store and outcome.")}
           </div>
         </Card>
         <Card className="card quick gap-0 py-0">
           <div className="card-title">
             <div>
-              <h2>Quick actions</h2>
-              <p>Common store tasks</p>
+              <h2>{t("Quick actions")}</h2>
+              <p>{t("Common store tasks")}</p>
             </div>
           </div>
           <div className="quick-list">
@@ -281,8 +285,8 @@ export function Overview({
                 <span>
                   <Icon size={16} />
                 </span>
-                <strong>{label}</strong>
-                <ChevronRight size={16} />
+                <strong>{t(label)}</strong>
+                <ChevronRight size={16} className="rtl:rotate-180" />
               </Button>
             ))}
           </div>
@@ -291,11 +295,11 @@ export function Overview({
       <Card className="card activity gap-0 py-0">
         <div className="card-title">
           <div>
-            <h2>Recent activity</h2>
-            <p>Latest product submissions and API outcomes</p>
+            <h2>{t("Recent activity")}</h2>
+            <p>{t("Latest product submissions and API outcomes")}</p>
           </div>
           <Button variant="outline" className="secondary" onClick={() => navigate("Activity logs")}>
-            View all <ChevronRight size={16} />
+            {t("View all")} <ChevronRight size={16} className="rtl:rotate-180" />
           </Button>
         </div>
         <AuditTable

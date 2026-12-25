@@ -1,3 +1,4 @@
+import { useLanguage } from "@/shared/i18n/LanguageProvider";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Download, Search, RefreshCw } from "lucide-react";
@@ -19,6 +20,7 @@ type Props = {
   refreshLogs: () => Promise<void>;
 };
 export function ActivityLogs({ data, admin, refreshKey, navigate, setDetail, refreshLogs }: Props) {
+  const { t } = useLanguage();
   const [search, setSearch] = useState(""),
     [status, setStatus] = useState("all"),
     [store, setStore] = useState("all"),
@@ -129,8 +131,8 @@ export function ActivityLogs({ data, admin, refreshKey, navigate, setDetail, ref
     <>
       <section className="heading">
         <div>
-          <h1>Activity logs</h1>
-          <p>Track CSV uploads, product changes and Vusion integration responses.</p>
+          <h1>{t("Activity logs")}</h1>
+          <p>{t("Track CSV uploads, product changes and Vusion integration responses.")}</p>
         </div>
         <div className="sample-actions">
           <Button
@@ -140,10 +142,10 @@ export function ActivityLogs({ data, admin, refreshKey, navigate, setDetail, ref
             disabled={loading}
           >
             <RefreshCw size={16} />
-            {loading ? "Refreshing…" : "Refresh"}
+            {loading ? t("Refreshing…") : t("Refresh")}
           </Button>
           <Button variant="outline" className="secondary" onClick={exportLogs} disabled={exporting}>
-            <Download size={18} /> {exporting ? "Exporting…" : "Export logs"}
+            <Download size={18} /> {exporting ? t("Exporting…") : t("Export logs")}
           </Button>
         </div>
       </section>
@@ -151,17 +153,17 @@ export function ActivityLogs({ data, admin, refreshKey, navigate, setDetail, ref
         <div className="card-title">
           <div>
             <h2>
-              Product activity <span className="count">{result?.total ?? "—"}</span>
+              {t("Product activity")} <span className="count">{result?.total ?? "—"}</span>
             </h2>
-            <p>Audit history for product updates and file submissions.</p>
+            <p>{t("Audit history for product updates and file submissions.")}</p>
           </div>
         </div>
         <div className="filters">
           <label className="search">
             <Search size={18} />
             <Input
-              aria-label="Search activity logs"
-              placeholder="Search by file or user..."
+              aria-label={t("Search activity logs")}
+              placeholder={t("Search by file or user...")}
               value={search}
               onChange={(e) => {
                 setSearch(e.target.value);
@@ -171,7 +173,7 @@ export function ActivityLogs({ data, admin, refreshKey, navigate, setDetail, ref
             />
           </label>
           <select
-            aria-label="Filter by status"
+            aria-label={t("Filter by status")}
             value={status}
             onChange={(e) => {
               setStatus(e.target.value);
@@ -179,13 +181,15 @@ export function ActivityLogs({ data, admin, refreshKey, navigate, setDetail, ref
               setResult(null);
             }}
           >
-            <option value="all">All statuses</option>
+            <option value="all">{t("All statuses")}</option>
             {activityStatuses.map((value) => (
-              <option key={value}>{value}</option>
+              <option key={value} value={value}>
+                {t(value)}
+              </option>
             ))}
           </select>
           <select
-            aria-label="Filter by store"
+            aria-label={t("Filter by store")}
             value={store}
             onChange={(e) => {
               setStore(e.target.value);
@@ -193,7 +197,7 @@ export function ActivityLogs({ data, admin, refreshKey, navigate, setDetail, ref
               setResult(null);
             }}
           >
-            <option value="all">All stores</option>
+            <option value="all">{t("All stores")}</option>
             {data.stores.map((store) => (
               <option key={store.id} value={store.id}>
                 {store.name}
@@ -203,10 +207,12 @@ export function ActivityLogs({ data, admin, refreshKey, navigate, setDetail, ref
         </div>
         {error && (
           <div className="error" role="alert">
-            {error}
+            {t(error)}
           </div>
         )}
-        {loading && <p className="px-4 py-2 text-sm text-muted-foreground">Loading activity…</p>}
+        {loading && (
+          <p className="px-4 py-2 text-sm text-muted-foreground">{t("Loading activity…")}</p>
+        )}
         {result && (
           <AuditTable
             logs={result.items}

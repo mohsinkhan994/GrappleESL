@@ -1,3 +1,4 @@
+import { useLanguage } from "@/shared/i18n/LanguageProvider";
 import { Check, CircleAlert, Clock3 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -30,6 +31,7 @@ function uploadStatus(
   submission: Submission | undefined,
   audit: Audit | null,
   error: string,
+  t: ReturnType<typeof useLanguage>["t"],
 ) {
   const csv = kind === "csv";
   if (error)
@@ -47,7 +49,7 @@ function uploadStatus(
   }
 
   const status = audit ? activityStatus(audit) : submission.status;
-  const message = (audit && rejectionReason(audit)) || submission.message;
+  const message = (audit && rejectionReason(audit, t)) || submission.message;
   if (audit?.catalogueStatus === "review" || status === "Partial success" || status === "Unknown") {
     return { state: "review", title: "Submission needs review", message };
   }
@@ -82,7 +84,8 @@ export function CsvUploadDialog({
   onClose,
   onViewActivity,
 }: Props) {
-  const { state, title, message } = uploadStatus(kind, submission, audit, error);
+  const { t } = useLanguage();
+  const { state, title, message } = uploadStatus(kind, submission, audit, error, t);
   const waiting = state === "waiting";
 
   return (
@@ -94,7 +97,7 @@ export function CsvUploadDialog({
     >
       <DialogContent className="csv-upload-dialog">
         <DialogHeader className="text-center sm:text-center">
-          <DialogTitle>{kind === "csv" ? "CSV upload" : "Product submission"}</DialogTitle>
+          <DialogTitle>{kind === "csv" ? t("CSV upload") : t("Product submission")}</DialogTitle>
           <DialogDescription className="break-all">{label}</DialogDescription>
         </DialogHeader>
 
@@ -111,23 +114,26 @@ export function CsvUploadDialog({
         </div>
 
         <div className="csv-upload-result" data-state={state} role="status" aria-atomic="true">
-          <strong>{title}</strong>
-          <p>{message}</p>
-          {!waiting && audit?.catalogueStatus && <p>{catalogueLabels[audit.catalogueStatus]}</p>}
+          <strong>{t(title)}</strong>
+          <p>{t(message)}</p>
+          {!waiting && audit?.catalogueStatus && <p>{t(catalogueLabels[audit.catalogueStatus])}</p>}
           {!waiting && audit?.processing?.records != null && (
             <p>
-              {audit.processing.valid ?? 0} valid · {audit.processing.invalid ?? 0} invalid lines
+              {t("{valid} valid · {invalid} invalid lines", {
+                valid: audit.processing.valid ?? 0,
+                invalid: audit.processing.invalid ?? 0,
+              })}
             </p>
           )}
         </div>
 
         <div className="csv-upload-dialog-actions">
           <Button type="button" variant="outline" onClick={onClose}>
-            {waiting ? "Hide" : "Close"}
+            {waiting ? t("Hide") : t("Close")}
           </Button>
           {submission && (
             <Button type="button" className="primary" onClick={onViewActivity}>
-              View activity log
+              {t("View activity log")}
             </Button>
           )}
         </div>

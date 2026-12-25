@@ -16,6 +16,8 @@
 
 - Use React/TypeScript with Tailwind CSS and shadcn/ui components, Geist typography, and the GrappleESL logo. The default Space Black graphite theme has muted teal accents, with a warm silver light option and a collapsible navigation sidebar. Preserve all existing product publishing and management flows.
 
+- Offer English and Arabic in the web interface. Persist the language preference and mirror the interface for right-to-left Arabic. Keep integration fields, customer data, and raw vendor responses in their original form.
+
 ## Current priority
 
 CSV upload and third-party integration are working. Current priority is company management, followed by store and user management. Preserve the existing dynamic product management and JWT access controls. Reset the frontend workspace on logout, session expiry and session changes. Bind browser requests to their current session, throttle public authentication requests, and use secure cookies for HTTPS deployments. Spreadsheet exports neutralize formula-like cells; Vusion uploads retain their original bytes. Use bounded server-side catalogue and audit pages, dashboard aggregates, scoped status monitoring, and batched catalogue writes. Explicit exports retain the full selected data. Product forms publish the 11 columns in the client’s Vusion template, in template order. The catalogue preserves extra imported fields. CSV preview and publishing share the backend parser; preview is read-only and records no product activity. Authenticate the current account once per request and pass it to controllers for scoped authorization.

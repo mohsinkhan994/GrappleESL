@@ -1,3 +1,4 @@
+import { useLanguage } from "@/shared/i18n/LanguageProvider";
 import { useEffect, useRef, useState } from "react";
 import {
   Table,
@@ -48,6 +49,7 @@ export function ProductCatalogue({
   navigate,
   setEdit,
 }: Props) {
+  const { t } = useLanguage();
   const [sort, setSort] = useState<{ field: string | null; ascending: boolean } | null>(null);
   const [storeFilter, setStoreFilter] = useState("all"),
     [search, setSearch] = useState(""),
@@ -143,7 +145,7 @@ export function ProductCatalogue({
         aria-sort={isActive ? (activeSort.ascending ? "ascending" : "descending") : "none"}
       >
         <Button variant="ghost" className="sort-button" onClick={() => sortBy(field)}>
-          {label}
+          {t(label)}
           <Icon size={13} />
         </Button>
       </TableHead>
@@ -189,8 +191,8 @@ export function ProductCatalogue({
     <>
       <section className="heading">
         <div>
-          <h1>Products</h1>
-          <p>Create and update product data used by electronic displays.</p>
+          <h1>{t("Products")}</h1>
+          <p>{t("Create and update product data used by electronic displays.")}</p>
         </div>
         {canPublish && (
           <div className="sample-actions">
@@ -200,7 +202,7 @@ export function ProductCatalogue({
               disabled={!chosen}
               onClick={() => editor()}
             >
-              <Plus size={18} /> Add product
+              <Plus size={18} /> {t("Add product")}
             </Button>
             <Button
               className="primary"
@@ -209,7 +211,7 @@ export function ProductCatalogue({
                 navigate("CSV upload");
               }}
             >
-              <Upload size={18} /> Upload CSV
+              <Upload size={18} /> {t("Upload CSV")}
             </Button>
           </div>
         )}
@@ -218,26 +220,30 @@ export function ProductCatalogue({
         <div className="card-title">
           <div>
             <h2>
-              Product catalogue <span className="count">{metadata?.total ?? "—"}</span>
+              {t("Product catalogue")} <span className="count">{metadata?.total ?? "—"}</span>
             </h2>
-            <p>{headers.length} product fields · Columns adapt to accepted CSV uploads.</p>
+            <p>
+              {t("{count} product fields · Columns adapt to accepted CSV uploads.", {
+                count: headers.length,
+              })}
+            </p>
           </div>
           <Button
             variant="outline"
             className="secondary"
             disabled={!headers.length || !chosen || exporting}
-            title="Spreadsheet-safe export. Use your original CSV for exact Vusion values."
+            title={t("Spreadsheet-safe export. Use your original CSV for exact Vusion values.")}
             onClick={exportProducts}
           >
-            <Download size={17} /> {exporting ? "Exporting…" : "Export CSV"}
+            <Download size={17} /> {exporting ? t("Exporting…") : t("Export CSV")}
           </Button>
         </div>
         <div className="filters">
           <label className="search">
             <Search size={18} />
             <Input
-              aria-label="Search products"
-              placeholder="Search any product field..."
+              aria-label={t("Search products")}
+              placeholder={t("Search any product field...")}
               value={search}
               onChange={(e) => {
                 setSearch(e.target.value);
@@ -247,7 +253,7 @@ export function ProductCatalogue({
             />
           </label>
           <select
-            aria-label="Filter by store"
+            aria-label={t("Filter by store")}
             value={storeFilter}
             onChange={(e) => {
               setStoreFilter(e.target.value);
@@ -258,7 +264,7 @@ export function ProductCatalogue({
               if (e.target.value !== "all") setTargetStore(e.target.value);
             }}
           >
-            <option value="all">All accessible stores</option>
+            <option value="all">{t("All accessible stores")}</option>
             {data.stores.map((store) => (
               <option key={store.id} value={store.id}>
                 {store.company} — {store.name}
@@ -268,10 +274,12 @@ export function ProductCatalogue({
         </div>
         {(error || metadataError) && (
           <div className="error" role="alert">
-            {error || metadataError}
+            {t(error || metadataError)}
           </div>
         )}
-        {loading && <p className="px-4 py-2 text-sm text-muted-foreground">Loading products…</p>}
+        {loading && (
+          <p className="px-4 py-2 text-sm text-muted-foreground">{t("Loading products…")}</p>
+        )}
         <div className="table-scroll">
           {headers.length > 0 && (
             <Table className="product-table">
@@ -279,7 +287,7 @@ export function ProductCatalogue({
                 <TableRow>
                   {sortHeader(null, "Store")}
                   {headers.map((header) => sortHeader(header, header))}
-                  {canPublish && <TableHead className="row-action">ACTIONS</TableHead>}
+                  {canPublish && <TableHead className="row-action">{t("ACTIONS")}</TableHead>}
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -310,7 +318,7 @@ export function ProductCatalogue({
                           variant="ghost"
                           size="icon"
                           className="iconbtn"
-                          aria-label={"Edit product " + product.code}
+                          aria-label={t("Edit product {code}", { code: product.code })}
                           onClick={() => editor(product)}
                         >
                           <Pencil size={17} />
@@ -325,8 +333,8 @@ export function ProductCatalogue({
           {!loading && result && result.items.length === 0 && (
             <div className="empty">
               <Package size={32} />
-              <h3>No products found</h3>
-              <p>Upload a CSV or create a product to populate this catalogue.</p>
+              <h3>{t("No products found")}</h3>
+              <p>{t("Upload a CSV or create a product to populate this catalogue.")}</p>
             </div>
           )}
         </div>

@@ -1,3 +1,4 @@
+import { useLanguage } from "@/shared/i18n/LanguageProvider";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { useState } from "react";
@@ -5,6 +6,7 @@ import { RegisterForm } from "./RegisterForm";
 import { Eye, EyeOff, LockKeyhole, Mail, Monitor, ShieldCheck } from "lucide-react";
 
 import { Brand } from "@/components/Brand";
+import { LanguageButton } from "@/components/LanguageButton";
 import { ThemeButton, type Theme } from "@/components/ThemeButton";
 
 type Props = {
@@ -16,6 +18,7 @@ type Props = {
 };
 
 export function LoginForm({ error, busy, login, theme, toggleTheme }: Props) {
+  const { t } = useLanguage();
   const [registering, setRegistering] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -27,41 +30,45 @@ export function LoginForm({ error, busy, login, theme, toggleTheme }: Props) {
         <Brand />
         <div>
           <h1>
-            Your menu.
+            {t("Your menu.")}
             <br />
-            Every display.
+            {t("Every display.")}
             <br />
-            <em>One place.</em>
+            <em>{t("One place.")}</em>
           </h1>
           <p>
-            Manage product data, publish changes and track every update across your store's
-            electronic displays.
+            {t(
+              "Manage product data, publish changes and track every update across your store's electronic displays.",
+            )}
           </p>
           <div className="login-stats">
             <div>
               <Monitor size={21} />
-              <span>Digital displays</span>
+              <span>{t("Digital displays")}</span>
             </div>
             <div>
               <ShieldCheck size={21} />
-              <span>Auditable activity</span>
+              <span>{t("Auditable activity")}</span>
             </div>
           </div>
         </div>
-        <small>Product display management</small>
+        <small>{t("Product display management")}</small>
       </div>
       <div className="login-body">
-        <ThemeButton theme={theme} toggle={toggleTheme} className="login-theme" />
+        <div className="login-theme">
+          <LanguageButton />
+          <ThemeButton theme={theme} toggle={toggleTheme} />
+        </div>
         <div className="login-box">
           {registering ? (
             <RegisterForm back={() => setRegistering(false)} />
           ) : (
             <>
-              <h2>Sign in to GrappleESL</h2>
-              <p>Enter your account credentials to access your workspace.</p>
+              <h2>{t("Sign in to GrappleESL")}</h2>
+              <p>{t("Enter your account credentials to access your workspace.")}</p>
               {error && (
                 <div className="error" role="alert">
-                  {error}
+                  {t(error)}
                 </div>
               )}
               <form
@@ -71,7 +78,7 @@ export function LoginForm({ error, busy, login, theme, toggleTheme }: Props) {
                   if (!busy) login(email, password);
                 }}
               >
-                <label htmlFor="login-email">Email address</label>
+                <label htmlFor="login-email">{t("Email address")}</label>
                 <div className="login-input">
                   <Mail size={18} />
                   <Input
@@ -85,7 +92,7 @@ export function LoginForm({ error, busy, login, theme, toggleTheme }: Props) {
                     onChange={(event) => setEmail(event.target.value)}
                   />
                 </div>
-                <label htmlFor="login-password">Password</label>
+                <label htmlFor="login-password">{t("Password")}</label>
                 <div className="login-input">
                   <LockKeyhole size={18} />
                   <Input
@@ -94,7 +101,7 @@ export function LoginForm({ error, busy, login, theme, toggleTheme }: Props) {
                     autoComplete="current-password"
                     required
                     maxLength={1024}
-                    placeholder="Enter your password"
+                    placeholder={t("Enter your password")}
                     value={password}
                     onChange={(event) => setPassword(event.target.value)}
                   />
@@ -103,14 +110,14 @@ export function LoginForm({ error, busy, login, theme, toggleTheme }: Props) {
                     variant="ghost"
                     size="icon"
                     className="iconbtn password-toggle"
-                    aria-label={showPassword ? "Hide password" : "Show password"}
+                    aria-label={showPassword ? t("Hide password") : t("Show password")}
                     onClick={() => setShowPassword((value) => !value)}
                   >
                     {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
                   </Button>
                 </div>
                 <Button type="submit" className="primary wide login-submit" disabled={busy}>
-                  {busy ? "Signing in..." : "Sign in"}
+                  {busy ? t("Signing in...") : t("Sign in")}
                 </Button>
               </form>
               <Button
@@ -119,10 +126,10 @@ export function LoginForm({ error, busy, login, theme, toggleTheme }: Props) {
                 className="secondary wide mt-4"
                 onClick={() => setRegistering(true)}
               >
-                Register your company
+                {t("Register your company")}
               </Button>
               <div className="login-foot">
-                <ShieldCheck size={17} /> Private workspace · Secure sign-in.
+                <ShieldCheck size={17} /> {t("Private workspace · Secure sign-in.")}
               </div>
             </>
           )}

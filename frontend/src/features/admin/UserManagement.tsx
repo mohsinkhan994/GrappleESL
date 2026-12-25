@@ -1,3 +1,4 @@
+import { useLanguage } from "@/shared/i18n/LanguageProvider";
 import { useEffect, useState } from "react";
 import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -31,6 +32,7 @@ export function UserManagement({
   busy: boolean;
   error: string;
 }) {
+  const { t } = useLanguage();
   const admin = data.persona?.role === "admin";
   const [members, setMembers] = useState<Member[]>([]);
   const [loadError, setLoadError] = useState("");
@@ -84,11 +86,11 @@ export function UserManagement({
     <>
       <section className="heading">
         <div>
-          <h1>Users</h1>
-          <p>Manage accounts, store assignments and access permissions.</p>
+          <h1>{t("Users")}</h1>
+          <p>{t("Manage accounts, store assignments and access permissions.")}</p>
         </div>
         <Button className="primary" disabled={!companies.length} onClick={() => setOpen(true)}>
-          <Plus size={18} /> Add user
+          <Plus size={18} /> {t("Add user")}
         </Button>
       </section>
       {loadError && (
@@ -100,7 +102,7 @@ export function UserManagement({
         <div className="card-title">
           <div>
             <h2>
-              User directory <span className="count">{members.length}</span>
+              {t("User directory")} <span className="count">{members.length}</span>
             </h2>
           </div>
         </div>
@@ -108,12 +110,12 @@ export function UserManagement({
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>NAME / EMAIL</TableHead>
-                <TableHead>ROLE</TableHead>
-                <TableHead>COMPANY</TableHead>
-                <TableHead>STORE</TableHead>
-                <TableHead>STATUS</TableHead>
-                <TableHead>ACTIONS</TableHead>
+                <TableHead>{t("NAME / EMAIL")}</TableHead>
+                <TableHead>{t("ROLE")}</TableHead>
+                <TableHead>{t("COMPANY")}</TableHead>
+                <TableHead>{t("STORE")}</TableHead>
+                <TableHead>{t("STATUS")}</TableHead>
+                <TableHead>{t("ACTIONS")}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -141,13 +143,13 @@ export function UserManagement({
                         </div>
                       </div>
                     </TableCell>
-                    <TableCell>{roleNames[member.role]}</TableCell>
+                    <TableCell>{t(roleNames[member.role])}</TableCell>
                     <TableCell>{company?.name ?? "GrappleESL"}</TableCell>
                     <TableCell>
                       {data.stores.find((s) => s.id === member.storeId)?.name ??
-                        "All accessible stores"}
+                        t("All accessible stores")}
                     </TableCell>
-                    <TableCell>{status}</TableCell>
+                    <TableCell>{t(status)}</TableCell>
                     <TableCell>
                       {company?.registrationStatus !== "released" &&
                         member.id !== data.persona?.id &&
@@ -168,7 +170,7 @@ export function UserManagement({
                                 await load();
                             }}
                           >
-                            {member.disabled ? "Enable" : "Disable"}
+                            {member.disabled ? t("Enable") : t("Disable")}
                           </Button>
                         )}
                     </TableCell>
@@ -188,15 +190,16 @@ export function UserManagement({
         >
           <SheetContent className="sheet-panel">
             <SheetHeader>
-              <SheetTitle>Create user</SheetTitle>
+              <SheetTitle>{t("Create user")}</SheetTitle>
               <SheetDescription>
-                Set account credentials and assign access. Share credentials securely with the
-                employee.
+                {t(
+                  "Set account credentials and assign access. Share credentials securely with the employee.",
+                )}
               </SheetDescription>
             </SheetHeader>
             <form className="sheet-content-body admin-form" onSubmit={save}>
               <label>
-                Full name
+                {t("Full name")}
                 <Input
                   required
                   maxLength={200}
@@ -205,7 +208,7 @@ export function UserManagement({
                 />
               </label>
               <label>
-                Email
+                {t("Email")}
                 <Input
                   required
                   type="email"
@@ -215,7 +218,7 @@ export function UserManagement({
                 />
               </label>
               <label>
-                Password (at least 12 characters)
+                {t("Password (at least 12 characters)")}
                 <Input
                   required
                   type="password"
@@ -227,7 +230,7 @@ export function UserManagement({
                 />
               </label>
               <label>
-                Company
+                {t("Company")}
                 <select
                   required
                   value={companyId}
@@ -241,26 +244,26 @@ export function UserManagement({
                 </select>
               </label>
               <label>
-                Role
+                {t("Role")}
                 <select
                   value={form.role}
                   onChange={(e) => setForm({ ...form, role: e.target.value as Role, storeId: "" })}
                 >
-                  {admin && <option value="company_admin">Company Admin</option>}
-                  <option value="store_manager">Store Manager</option>
-                  <option value="viewer">Viewer</option>
+                  {admin && <option value="company_admin">{t("Company Admin")}</option>}
+                  <option value="store_manager">{t("Store Manager")}</option>
+                  <option value="viewer">{t("Viewer")}</option>
                 </select>
               </label>
               {form.role !== "company_admin" && (
                 <label>
-                  Store
+                  {t("Store")}
                   <select
                     required={form.role === "store_manager"}
                     value={form.storeId}
                     onChange={(e) => setForm({ ...form, storeId: e.target.value })}
                   >
                     <option value="">
-                      {form.role === "viewer" ? "All company stores" : "Select a store"}
+                      {form.role === "viewer" ? t("All company stores") : t("Select a store")}
                     </option>
                     {stores.map((s) => (
                       <option key={s.id} value={s.id}>
@@ -272,18 +275,18 @@ export function UserManagement({
               )}
               {error && (
                 <div className="error" role="alert">
-                  {error}
+                  {t(error)}
                 </div>
               )}
               <div className="modal-actions">
                 <Button type="button" variant="outline" onClick={() => setOpen(false)}>
-                  Cancel
+                  {t("Cancel")}
                 </Button>
                 <Button
                   className="primary"
                   disabled={busy || !companyId || (form.role === "store_manager" && !form.storeId)}
                 >
-                  Create user
+                  {t("Create user")}
                 </Button>
               </div>
             </form>
