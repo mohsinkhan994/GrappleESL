@@ -1,25 +1,50 @@
 package com.grapple.esl.audit;
 
-import com.grapple.esl.common.ApiException;
 import com.grapple.esl.auth.UserAccount;
-import com.grapple.esl.product.ProductRepository;
-import java.time.Instant;
-import org.springframework.transaction.support.TransactionTemplate;
+import com.grapple.esl.common.ApiException;
 import com.grapple.esl.integration.VusionImportStatusService;
 import com.grapple.esl.integration.VusionImportStatusService.ImportStatus;
+import com.grapple.esl.product.ProductRepository;
+import jakarta.annotation.PreDestroy;
+import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpStatus;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
-public class VusionStatusMonitor {
+public class VusionStatusMonitor implements AutoCloseable {
+    private static final int CHECK_WORKERS = 4;
+    private static final int CHECK_QUEUE_CAPACITY = 16;
     private static final int MAX_ATTEMPTS = 20;
     private static final List<String> TERMINAL = List.of("Success", "Failure", "Partial success");
     private static final Logger log = LoggerFactory.getLogger(VusionStatusMonitor.class);
+    private final ThreadPoolExecutor workers =
+            new ThreadPoolExecutor(
+                    CHECK_WORKERS,
+                    CHECK_WORKERS,
+                    0,
+                    TimeUnit.SECONDS,
+                    new ArrayBlockingQueue<>(CHECK_QUEUE_CAPACITY),
+                    Thread.ofPlatform().name("vusion-status-", 1).factory());
+    private final ConcurrentMap<String, CompletableFuture<ImportStatus>> inFlight =
+            new ConcurrentHashMap<>();
     private final AuditRepository audits;
     private final VusionImportStatusService vusion;
     private final ProductRepository products;
@@ -39,28 +64,102 @@ public class VusionStatusMonitor {
     @Scheduled(fixedDelayString = "${grapple.integration.status-poll-ms:5000}")
     public void checkPending() {
         audits.recoverInterrupted();
+        var checkedStores = new HashSet<String>();
+        var checks = new ArrayList<CompletableFuture<ImportStatus>>();
         for (var target : audits.dueForProcessing()) {
-            try {
-                check(target, false);
-            } catch (ApiException ex) {
-                log.debug(
-                        "Vusion event lookup will be retried if due for audit {}: {}",
-                        target.id(),
-                        ex.getMessage());
-            } catch (RuntimeException ex) {
-                log.warn("Unable to persist Vusion event lookup for audit {}", target.id());
-            }
+            if (target.storeId() != null && !checkedStores.add(target.storeId())) continue;
+
+            checks.add(
+                    enqueue(target.id(), () -> checkIfDue(target.id()))
+                            .exceptionally(
+                                    failure -> {
+                                        Throwable cause =
+                                                failure instanceof CompletionException
+                                                        ? failure.getCause()
+                                                        : failure;
+                                        if (cause instanceof ApiException ex) {
+                                            log.debug(
+                                                    "Vusion event lookup will be retried if due for audit {}: {}",
+                                                    target.id(),
+                                                    ex.getMessage());
+                                        } else {
+                                            log.warn(
+                                                    "Unable to persist Vusion event lookup for audit {}",
+                                                    target.id(),
+                                                    cause);
+                                        }
+                                        return null;
+                                    }));
         }
+
+        // Wait for this batch so the fixed-delay scheduler cannot stack another one behind it.
+        CompletableFuture.allOf(checks.toArray(CompletableFuture[]::new)).join();
+    }
+
+    private ImportStatus checkIfDue(String id) {
+        // A manual check may have finished while this request was waiting for a worker.
+        return audits.dueStatusTarget(id).map(target -> check(target, false)).orElse(null);
     }
 
     public ImportStatus check(String id) {
-        return check(
-                audits.statusTarget(id)
-                        .orElseThrow(
-                                () ->
-                                        ApiException.badRequest(
-                                                "This action has no confirmed Vusion upload.")),
-                true);
+        ImportStatus result;
+        do {
+            try {
+                result =
+                        enqueue(
+                                        id,
+                                        () -> {
+                                            var target =
+                                                    audits.statusTarget(id)
+                                                            .orElseThrow(
+                                                                    () ->
+                                                                            ApiException.badRequest(
+                                                                                    "This action has no confirmed Vusion upload."));
+                                            return check(target, true);
+                                        })
+                                .join();
+            } catch (CompletionException ex) {
+                if (ex.getCause() instanceof RuntimeException cause) throw cause;
+                throw ex;
+            }
+            // An automatic check can skip an event that was rescheduled while queued.
+        } while (result == null);
+        return result;
+    }
+
+    private CompletableFuture<ImportStatus> enqueue(String id, Supplier<ImportStatus> check) {
+        var result = new CompletableFuture<ImportStatus>();
+        var existing = inFlight.putIfAbsent(id, result);
+        if (existing != null) return existing;
+
+        try {
+            workers.execute(
+                    () -> {
+                        ImportStatus status;
+                        try {
+                            status = check.get();
+                        } catch (RuntimeException | Error failure) {
+                            inFlight.remove(id, result);
+                            result.completeExceptionally(failure);
+                            return;
+                        }
+                        inFlight.remove(id, result);
+                        result.complete(status);
+                    });
+        } catch (RejectedExecutionException ex) {
+            inFlight.remove(id, result);
+            result.completeExceptionally(
+                    new ApiException(
+                            HttpStatus.SERVICE_UNAVAILABLE,
+                            "Vusion status checks are busy. Try again shortly."));
+        }
+        return result;
+    }
+
+    @Override
+    @PreDestroy
+    public void close() {
+        workers.close();
     }
 
     private ImportStatus check(AuditRepository.StatusTarget target, boolean manual) {

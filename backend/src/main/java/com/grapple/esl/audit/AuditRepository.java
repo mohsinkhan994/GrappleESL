@@ -414,6 +414,17 @@ public class AuditRepository {
         return jdbc.query(STATUS_TARGET + " AND a.id=?", this::mapTarget, id).stream().findFirst();
     }
 
+    public Optional<StatusTarget> dueStatusTarget(String id) {
+        return jdbc
+                .query(
+                        STATUS_TARGET
+                                + " AND a.id=? AND a.processing_next_check_at <= CURRENT_TIMESTAMP",
+                        this::mapTarget,
+                        id)
+                .stream()
+                .findFirst();
+    }
+
     public List<StatusTarget> dueForProcessing() {
         return jdbc.query(
                 STATUS_TARGET

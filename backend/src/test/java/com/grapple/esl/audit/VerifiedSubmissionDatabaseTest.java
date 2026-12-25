@@ -14,6 +14,7 @@ import java.util.UUID;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.*;
 import org.flywaydb.core.Flyway;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -25,6 +26,13 @@ import static org.junit.jupiter.api.Assertions.*;
 
 @EnabledIfEnvironmentVariable(named = "GRAPPLE_ESL_TEST_DB_URL", matches = ".+")
 class VerifiedSubmissionDatabaseTest {
+    private VusionStatusMonitor monitor;
+
+    @AfterEach
+    void closeMonitor() {
+        if (monitor != null) monitor.close();
+    }
+
     @Test
     void holdsStoreUntilVerifiedAndRecoversUncertainSubmissions() throws Exception {
         String schema = "test_" + UUID.randomUUID().toString().replace("-", "");
@@ -115,7 +123,7 @@ class VerifiedSubmissionDatabaseTest {
                         }
                         return reply.get();
                     };
-            var monitor =
+            monitor =
                     new VusionStatusMonitor(
                             audits,
                             new VusionImportStatusService(config, json) {
